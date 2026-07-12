@@ -20,7 +20,9 @@ IBM AltoroJ
 (c) Copyright IBM Corp. 2008, 2013 All Rights Reserved.
 */
 %> 
-    
+
+<%@page import="org.apache.commons.lang.StringEscapeUtils"%>
+
 <jsp:include page="header.jspf"/>
 
 <div id="wrapper" style="width: 99%;">
@@ -41,7 +43,7 @@ IBM AltoroJ
 		
 		<p>No results were found for the query:<br /><br />
 		
-		<%= query %>
+		<%= StringEscapeUtils.escapeHtml(query) %>
 		
 		</div>    
     </td>	

@@ -38,59 +38,42 @@ IBM AltoroJ
 			content = request.getParameter("content");
 		
 		if (ServletUtil.isAppPropertyTrue("advancedStaticPageProcessing")){
+			// Avoid command execution; read the static content directly from disk with a small allow-list.
 			String path  = request.getSession().getServletContext().getRealPath("/static");
+			java.util.Set<String> safeContents = new java.util.HashSet<String>();
+			safeContents.add("default.htm");
+			safeContents.add("index.htm");
+			safeContents.add("about.htm");
+			if (!safeContents.contains(content)) {
+				throw new IllegalArgumentException("Unauthorized content: " + content);
+			}
 
 	        %>
 
 	        <%  try { %>
 	                <%
 	                 String text = "";
-	                 String command = "";
-					 String shell = "";
-					 String shellarg = "";
-					 
-	                 if(System.getProperty("os.name").toLowerCase().contains("windows"))
-	                 {
-	                	 shell = "cmd";
-	                	 shellarg = "/c";
-	                	 command = "type \"" + path + "\\" + content + "\"";
-	                 }
-	                 else
-	                 {
-	                	 shell = "bash";
-	                	 shellarg = "-c";
-	                	 command = "cat '" + path + "/" + content +"'";
-	                 }
-
-	                 Process proc = Runtime.getRuntime().exec(new String[] {shell, shellarg, command});
-	                 InputStream is = null;
-	                 int exitVal = 0;
-	                 try
-	                 {
-	                         exitVal = proc.exitValue();
-	                 }
-	                 catch(Exception e){}
-
-	                 if(exitVal != 0)
-	                 {
-	                         is = proc.getErrorStream();
-	                 }
-	                 else
-	                 {
-	                         is = proc.getInputStream();
-	                 }
-
-					InputStreamReader isr = new InputStreamReader(is);
-					BufferedReader br = new BufferedReader(isr);
-					String line;
-					while ((line = br.readLine()) != null) {
-						text += line + "\n";
+					java.nio.file.Path baseDir = java.nio.file.Paths.get(path).toAbsolutePath().normalize();
+					java.nio.file.Path requested = baseDir.resolve(content).normalize();
+					if (!requested.startsWith(baseDir)) {
+						throw new IllegalArgumentException("Invalid content path");
 					}
-
+					try (InputStream is = java.nio.file.Files.newInputStream(requested);
+							InputStreamReader isr = new InputStreamReader(is, java.nio.charset.StandardCharsets.ISO_8859_1);
+							BufferedReader br = new BufferedReader(isr)) {
+						String line;
+						while ((line = br.readLine()) != null) {
+							text += line + "\n";
+						}
+					}
 				%>
 				<%=text %>
 			<%  } catch (Exception e) { %>
-				<p>Failed due to <%= ServletUtil.sanitzieHtmlWithRegex(e.getLocalizedMessage()) %></p>
+				<%
+					// Avoid exposing internal exception details to the client.
+					com.ibm.security.appscan.Log4AltoroJ.getInstance().logError("Failed to load content: " + e.toString());
+				%>
+				<p>Failed to load content.</p>
 	 		<% } %>
 		<% 
 		} else {
@@ -100,7 +83,11 @@ IBM AltoroJ
 		<%  try { %>
 			<jsp:include page="<%= content %>"/>
 		<%  } catch (Exception e) { %>
-			<p>Failed due to <%= ServletUtil.sanitzieHtmlWithRegex(e.getLocalizedMessage()) %></p>
+			<%
+				// Avoid exposing internal exception details to the client.
+				com.ibm.security.appscan.Log4AltoroJ.getInstance().logError("Failed to include page: " + e.toString());
+			%>
+			<p>Failed to load content.</p>
  		<% } 
 		}%>
     </td>

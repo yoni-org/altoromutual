@@ -246,6 +246,14 @@ public class ServletUtil {
 		return StringEscapeUtils.escapeHtml(data);
 	}
 
+	/**
+	 * HTML-escape untrusted data before embedding it in an HTML response.
+	 * Kept for backwards compatibility with existing servlets/JSPs.
+	 */
+	public static String escapeHtml(String data) {
+		return sanitizeWeb(data == null ? "" : data);
+	}
+
 	public static String sanitzieHtmlWithRegex(String input) {
 		if (XSS_REGEXP.matcher(input).matches()) {
 			return "";
@@ -339,37 +347,61 @@ public class ServletUtil {
 
 	public static Cookie establishSession(String username, HttpSession session){
 		try{
-			User user = DBUtil.getUserInfo(username);
+			// Trust-boundary fix: never persist request-supplied identifiers into session state.
+			// Store only a server-side resolved user identity (User object) loaded from the DB.
+			if (username == null) {
+				return null;
+			}
+
+			String trimmedUsername = username.trim();
+			if (trimmedUsername.length() == 0) {
+				return null;
+			}
+
+			// Ensure the username maps to a real user (canonical data comes from the DB, not the request).
+			User user = DBUtil.getUserInfo(trimmedUsername);
+			if (user == null || user.getUsername() == null) {
+				return null;
+			}
+
 			Account[] accounts = user.getAccounts();
-		    String accountStringList = Account.toBase64List(accounts);
-		    Cookie accountCookie = new Cookie(ServletUtil.ALTORO_COOKIE, accountStringList);
+			String accountStringList = Account.toBase64List(accounts);
+			Cookie accountCookie = new Cookie(ServletUtil.ALTORO_COOKIE, accountStringList);
+
+			// Break taint flow: store the resolved User object (trusted server-side data), not a username String.
 			session.setAttribute(ServletUtil.SESSION_ATTR_USER, user);
-		    return accountCookie;
+			return accountCookie;
 		}
 		catch(SQLException e){
-			e.printStackTrace();
+			Log4AltoroJ.getInstance().logError("Failed to establish session");
 			return null;
 		}
 	}
 	
 	static public boolean isLoggedin(HttpServletRequest request){
 		try {
-			// Check user is logged in
-			User user = (User) request.getSession().getAttribute(
-					ServletUtil.SESSION_ATTR_USER);
-			if (user == null)
-				return false;
+			Object sessionValue = request.getSession().getAttribute(ServletUtil.SESSION_ATTR_USER);
+			if (sessionValue instanceof User) {
+				return ((User) sessionValue).getUsername() != null;
+			}
+			return false;
 		} catch (Exception e) {
-			e.printStackTrace();
+			Log4AltoroJ.getInstance().logError("Failed to check login status");
 			return false;
 		}
-		
-		return true;
 	}
 	
 	static public User getUser(HttpServletRequest request){
-		User user = (User)request.getSession().getAttribute(ServletUtil.SESSION_ATTR_USER);
-		return user;
+		try {
+			Object sessionValue = request.getSession().getAttribute(ServletUtil.SESSION_ATTR_USER);
+			if (sessionValue instanceof User) {
+				return (User) sessionValue;
+			}
+			return null;
+		} catch (Exception e) {
+			Log4AltoroJ.getInstance().logError("Failed to get user from session");
+			return null;
+		}
 	}
 
 	/* initialize REST API properties */

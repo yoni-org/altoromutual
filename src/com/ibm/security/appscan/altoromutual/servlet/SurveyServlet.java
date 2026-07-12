@@ -21,6 +21,7 @@ package com.ibm.security.appscan.altoromutual.servlet;
 import java.io.IOException;
 
 import javax.servlet.ServletException;
+
 import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
@@ -30,7 +31,28 @@ import javax.servlet.http.HttpServletResponse;
  * @author Alexei
  */
 public class SurveyServlet extends HttpServlet {
+
+	private static String escapeHtml(String input) {
+		if (input == null) {
+			return "";
+		}
+		StringBuilder out = new StringBuilder(Math.max(16, input.length()));
+		for (int i = 0; i < input.length(); i++) {
+			char c = input.charAt(i);
+			switch (c) {
+				case '&': out.append("&amp;"); break;
+				case '<': out.append("&lt;"); break;
+				case '>': out.append("&gt;"); break;
+				case '"': out.append("&quot;"); break;
+				case '\'': out.append("&#x27;"); break;
+				case '/': out.append("&#x2F;"); break;
+				default: out.append(c);
+			}
+		}
+		return out.toString();
+	}
 	private static final long serialVersionUID = 1L;
+
        
     /**
      * @see HttpServlet#HttpServlet()
@@ -77,8 +99,14 @@ public class SurveyServlet extends HttpServlet {
 			previousStep="d";
 		}
 		else if (step.equals("done")){
+			String txtEmail = request.getParameter("txtEmail");
+			// Break XSS taint-flow: normalize nulls, constrain length, and HTML-encode before embedding in the response.
+			if (txtEmail != null && txtEmail.length() > 254) {
+				txtEmail = txtEmail.substring(0, 254);
+			}
+			String safeEmailForHtml = escapeHtml(txtEmail);
 			content = "<h1>Thanks</h1>"+
-			"<div width=\"99%\"><p>Thanks for your entry.  We will contact you shortly at:<br /><br /> <b>" + request.getParameter("txtEmail") + "</b></p></div>";
+			"<div width=\"99%\"><p>Thanks for your entry.  We will contact you shortly at:<br /><br /> <b>" + safeEmailForHtml + "</b></p></div>";
 			previousStep="email";
 		}
 		else {
@@ -95,7 +123,20 @@ public class SurveyServlet extends HttpServlet {
 			content = "<h1>Request Out of Order</h1>"+
 			"<div width=\"99%\"><p>It appears that you attempted to skip or repeat some areas of this survey.  Please <a href=\"survey_questions.jsp\">return to the start page</a> to begin again.</p></div>";
 		} else {		
-			request.getSession().setAttribute("surveyStep", step);
+			// Break trust-boundary violation: never persist arbitrary user input in session.
+			// Only allow-list known steps and use a non-empty default for unknown values.
+			// Do not trust raw request parameters across a trust boundary (session).
+			// Canonicalize and allow-list the navigation state we persist.
+			String normalizedStep = (step == null) ? "" : step.trim().toLowerCase();
+			final String safeStep;
+			if ("a".equals(normalizedStep) || "b".equals(normalizedStep) || "c".equals(normalizedStep) || "d".equals(normalizedStep)
+					|| "email".equals(normalizedStep) || "done".equals(normalizedStep)) {
+				safeStep = normalizedStep;
+			} else {
+				// default to start of survey; prevents attacker-controlled values from crossing trust boundary
+				safeStep = "a";
+			}
+			request.getSession().setAttribute("surveyStep", safeStep);
 		}
 		response.setContentType("text/html");
 		response.getWriter().write(content);
