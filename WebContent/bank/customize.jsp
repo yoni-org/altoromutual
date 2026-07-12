@@ -41,7 +41,7 @@ IBM AltoroJ
 		
 		<form method="post">
 		  <p>
-		  Current Language: <%=(request.getParameter("lang")==null)?"":request.getParameter("lang")%>
+		  Current Language: <%=(request.getParameter("lang") == null) ? "" : StringEscapeUtils.escapeHtml4(request.getParameter("lang"))%>
 		  </p>
 		
 		  <p>

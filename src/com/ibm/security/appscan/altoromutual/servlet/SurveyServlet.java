@@ -20,6 +20,8 @@ package com.ibm.security.appscan.altoromutual.servlet;
 
 import java.io.IOException;
 
+import org.apache.commons.lang.StringEscapeUtils;
+
 import javax.servlet.ServletException;
 import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
@@ -77,8 +79,9 @@ public class SurveyServlet extends HttpServlet {
 			previousStep="d";
 		}
 		else if (step.equals("done")){
+			String txtEmail = request.getParameter("txtEmail");
 			content = "<h1>Thanks</h1>"+
-			"<div width=\"99%\"><p>Thanks for your entry.  We will contact you shortly at:<br /><br /> <b>" + request.getParameter("txtEmail") + "</b></p></div>";
+			"<div width=\"99%\"><p>Thanks for your entry.  We will contact you shortly at:<br /><br /> <b>" + StringEscapeUtils.escapeHtml(txtEmail) + "</b></p></div>";
 			previousStep="email";
 		}
 		else {
@@ -95,7 +98,35 @@ public class SurveyServlet extends HttpServlet {
 			content = "<h1>Request Out of Order</h1>"+
 			"<div width=\"99%\"><p>It appears that you attempted to skip or repeat some areas of this survey.  Please <a href=\"survey_questions.jsp\">return to the start page</a> to begin again.</p></div>";
 		} else {		
-			request.getSession().setAttribute("surveyStep", step);
+			// Only persist expected survey steps in the session (trust boundary)
+			// to prevent a client from forcing arbitrary values into server state.
+			// Normalize/allow-list the request value so no untrusted data is written to session.
+			// Do not persist the raw request parameter value into server state.
+			// Map allowed inputs to hard-coded constants so the session never contains tainted data.
+			String safeStep;
+			switch (step) {
+				case "a":
+					safeStep = "a";
+					break;
+				case "b":
+					safeStep = "b";
+					break;
+				case "c":
+					safeStep = "c";
+					break;
+				case "d":
+					safeStep = "d";
+					break;
+				case "email":
+					safeStep = "email";
+					break;
+				case "done":
+					safeStep = "done";
+					break;
+				default:
+					safeStep = "";
+			}
+			request.getSession().setAttribute("surveyStep", safeStep);
 		}
 		response.setContentType("text/html");
 		response.getWriter().write(content);

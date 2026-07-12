@@ -38,7 +38,9 @@ IBM AltoroJ
 					com.ibm.security.appscan.altoromutual.model.User user = (com.ibm.security.appscan.altoromutual.model.User)request.getSession().getAttribute("user"); 
 					ArrayList<Account> accounts = new ArrayList<Account>();
 					java.lang.String paramName = request.getParameter("acctId");
-					String accountName = paramName;
+					// acctId is user-controlled (query param) and may be reflected into the page title.
+					// Escape before rendering to prevent XSS.
+					String accountName = org.apache.commons.text.StringEscapeUtils.escapeHtml4(paramName);
 													
 					for (Account account: user.getAccounts()){
 						
