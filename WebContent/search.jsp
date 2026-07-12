@@ -27,6 +27,7 @@ IBM AltoroJ
 	<jsp:include page="toc.jspf"/>
     <td valign="top" colspan="3" class="bb">
 		<%@page import="com.ibm.security.appscan.altoromutual.util.ServletUtil"%>
+		<%@ taglib prefix="c" uri="http://java.sun.com/jsp/jstl/core" %>
 	
 		<%
 		String query = request.getParameter("query");
@@ -41,7 +42,7 @@ IBM AltoroJ
 		
 		<p>No results were found for the query:<br /><br />
 		
-		<%= query %>
+		<c:out value="${param.query}"/>
 		
 		</div>    
     </td>	

@@ -32,11 +32,27 @@ IBM AltoroJ
     <td valign="top" colspan="3" class="bb">
 		<%		
 		java.lang.String content = request.getParameter("content");
-		if (content == null)
+		if (content == null) {
 			content = "default.htm";
-		else
-			content = request.getParameter("content");
-		
+		}
+
+		// Allow-list the static pages that may be rendered to prevent command injection
+		// and other file inclusion/path traversal style attacks.
+		java.util.Set<String> safeContents = new java.util.HashSet<String>();
+		safeContents.add("default.htm");
+		safeContents.add("index.htm");
+		safeContents.add("about.htm");
+		safeContents.add("privacy.htm");
+		safeContents.add("security.htm");
+		safeContents.add("personal.htm");
+		safeContents.add("business.htm");
+		safeContents.add("inside.htm");
+		// include additional safe static pages as needed
+
+		if (!safeContents.contains(content)) {
+			throw new IllegalArgumentException("Unauthorized content: " + ServletUtil.sanitzieHtmlWithRegex(content));
+		}
+
 		if (ServletUtil.isAppPropertyTrue("advancedStaticPageProcessing")){
 			String path  = request.getSession().getServletContext().getRealPath("/static");
 
@@ -90,7 +106,8 @@ IBM AltoroJ
 				%>
 				<%=text %>
 			<%  } catch (Exception e) { %>
-				<p>Failed due to <%= ServletUtil.sanitzieHtmlWithRegex(e.getLocalizedMessage()) %></p>
+				<%-- Avoid exposing internal error details to the client (CWE-209). Log server-side if needed. --%>
+				<p>Failed to load the requested content.</p>
 	 		<% } %>
 		<% 
 		} else {
@@ -100,7 +117,8 @@ IBM AltoroJ
 		<%  try { %>
 			<jsp:include page="<%= content %>"/>
 		<%  } catch (Exception e) { %>
-			<p>Failed due to <%= ServletUtil.sanitzieHtmlWithRegex(e.getLocalizedMessage()) %></p>
+			<%-- Avoid exposing internal error details to the client (CWE-209). Log server-side if needed. --%>
+			<p>Failed to load the requested content.</p>
  		<% } 
 		}%>
     </td>

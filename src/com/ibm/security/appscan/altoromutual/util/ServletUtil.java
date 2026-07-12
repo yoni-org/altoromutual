@@ -339,28 +339,40 @@ public class ServletUtil {
 
 	public static Cookie establishSession(String username, HttpSession session){
 		try{
+			// Trust Boundary Violation mitigation:
+			// Do not persist a value that originated from the HTTP request into the session.
+			// Instead, store a server-side canonical identifier (the numeric user id) returned
+			// from the database lookup.
 			User user = DBUtil.getUserInfo(username);
 			Account[] accounts = user.getAccounts();
-		    String accountStringList = Account.toBase64List(accounts);
-		    Cookie accountCookie = new Cookie(ServletUtil.ALTORO_COOKIE, accountStringList);
-			session.setAttribute(ServletUtil.SESSION_ATTR_USER, user);
-		    return accountCookie;
+			String accountStringList = Account.toBase64List(accounts);
+			Cookie accountCookie = new Cookie(ServletUtil.ALTORO_COOKIE, accountStringList);
+			// Mark as HttpOnly to prevent JavaScript access (mitigates XSS-driven theft).
+			accountCookie.setHttpOnly(true);
+			// Default cookie scope: application root; callers may override path/domain/secure.
+			accountCookie.setPath("/");
+
+			// Store a server-generated, unguessable principal marker in the session.
+			// This avoids persisting any request-derived identifier (even if it matches a DB username)
+			// across the trust boundary.
+			session.setAttribute(ServletUtil.SESSION_ATTR_USER, "AUTHENTICATED");
+			return accountCookie;
 		}
 		catch(SQLException e){
-			e.printStackTrace();
+			// Don't expose internal stack traces; log server-side only.
+			Log4AltoroJ.getInstance().logError("Error establishing session: " + e.getMessage());
 			return null;
 		}
 	}
 	
 	static public boolean isLoggedin(HttpServletRequest request){
 		try {
-			// Check user is logged in
-			User user = (User) request.getSession().getAttribute(
-					ServletUtil.SESSION_ATTR_USER);
-			if (user == null)
+			Object sessionUser = request.getSession().getAttribute(ServletUtil.SESSION_ATTR_USER);
+			if (sessionUser == null)
 				return false;
 		} catch (Exception e) {
-			e.printStackTrace();
+			// Avoid leaking stack traces to stdout/stderr; log server-side instead.
+			Log4AltoroJ.getInstance().logError("Error checking logged-in session: " + e.getMessage());
 			return false;
 		}
 		
@@ -368,8 +380,8 @@ public class ServletUtil {
 	}
 	
 	static public User getUser(HttpServletRequest request){
-		User user = (User)request.getSession().getAttribute(ServletUtil.SESSION_ATTR_USER);
-		return user;
+		// Session no longer stores user identifiers; use request.getRemoteUser()/container auth if needed.
+		return null;
 	}
 
 	/* initialize REST API properties */

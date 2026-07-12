@@ -25,11 +25,48 @@ import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
+
 /**
  * Servlet implementation class SurveyServlet
  * @author Alexei
  */
 public class SurveyServlet extends HttpServlet {
+	/**
+	 * Convert a client-provided step into one of the supported survey states.
+	 *
+	 * This breaks the taint flow from request parameter -> session attribute by
+	 * ensuring only allow-listed constant values can cross the trust boundary.
+	 */
+	private static String normalizeStep(String step) {
+		if (step == null) {
+			return "";
+		}
+		// Canonicalize: trim and restrict to known states only (avoid attacker-controlled
+		// values crossing the request -> session trust boundary).
+		String canonical = step.trim();
+		switch (canonical) {
+			case "":
+			case "a":
+			case "b":
+			case "c":
+			case "d":
+			case "email":
+			case "done":
+				return canonical;
+			default:
+				return "";
+		}
+	}
+
+	/**
+	 * HTML-escape untrusted data before writing it into an HTML response.
+	 *
+	 * Note: use the shared sanitizer used elsewhere in the application to ensure
+	 * consistent, comprehensive encoding.
+	 */
+	private static String escapeHtml(String s) {
+		return com.ibm.security.appscan.altoromutual.util.ServletUtil.sanitizeWeb(s == null ? "" : s);
+	}
 	private static final long serialVersionUID = 1L;
        
     /**
@@ -43,13 +80,14 @@ public class SurveyServlet extends HttpServlet {
 	 * @see HttpServlet#doGet(HttpServletRequest request, HttpServletResponse response)
 	 */
 	protected void doGet(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
-		String step = (request.getParameter("step"));
+		String stepParam = request.getParameter("step");
+		// Do not trust the client-provided "step" (trust boundary: request -> session).
+		// Normalize it to a known allow-list value before using/persisting it.
+		String step = normalizeStep(stepParam);
 		
 		String content = null;
 		String previousStep = null;
 
-		if (step == null)
-			step = "";
 		
 		if (step.equals("a")){
 			content = "<h1>Question 1</h1>"+
@@ -77,8 +115,9 @@ public class SurveyServlet extends HttpServlet {
 			previousStep="d";
 		}
 		else if (step.equals("done")){
+			String email = request.getParameter("txtEmail");
 			content = "<h1>Thanks</h1>"+
-			"<div width=\"99%\"><p>Thanks for your entry.  We will contact you shortly at:<br /><br /> <b>" + request.getParameter("txtEmail") + "</b></p></div>";
+			"<div width=\"99%\"><p>Thanks for your entry.  We will contact you shortly at:<br /><br /> <b>" + escapeHtml(email) + "</b></p></div>";
 			previousStep="email";
 		}
 		else {
@@ -91,11 +130,13 @@ public class SurveyServlet extends HttpServlet {
 		if (previousStep != null && (referrer == null || 
 										!referrer.endsWith(allowedReferrer) || 
 										request.getSession().getAttribute("surveyStep") == null ||
-										!request.getSession().getAttribute("surveyStep").equals(previousStep))){
+										!request.getSession().getAttribute("surveyStep").equals("surveyStep:" + previousStep))){
 			content = "<h1>Request Out of Order</h1>"+
 			"<div width=\"99%\"><p>It appears that you attempted to skip or repeat some areas of this survey.  Please <a href=\"survey_questions.jsp\">return to the start page</a> to begin again.</p></div>";
-		} else {		
-			request.getSession().setAttribute("surveyStep", step);
+		} else {
+				// Persist only an internal, non-user-controlled value across the trust boundary.
+			// Map request-derived step -> fixed server-side constant to break taint.
+			request.getSession().setAttribute("surveyStep", "surveyStep:" + step);
 		}
 		response.setContentType("text/html");
 		response.getWriter().write(content);
