@@ -26,6 +26,12 @@ IBM AltoroJ
     <%@page import="com.ibm.security.appscan.altoromutual.util.ServletUtil" errorPage="notfound.jsp"%>
     <%@page import="org.apache.commons.lang.StringEscapeUtils" errorPage="notfound.jsp"%>
 
+<%!
+    private static String escapeHtml(String input) {
+        return input == null ? "" : StringEscapeUtils.escapeHtml(input);
+    }
+%>
+
 
 <jsp:include page="header.jspf"/>
 
@@ -43,9 +49,9 @@ IBM AltoroJ
 		 <% String email = (String) request.getParameter("email_addr"); 
 		 	boolean regExMatch = email!=null && email.matches(ServletUtil.EMAIL_REGEXP);
 		 	if (email != null && email.trim().length() != 0 && regExMatch) {%> 
-			 Our reply will be sent to your email: <%= ServletUtil.sanitzieHtmlWithRegex(email.toLowerCase())/*ServletUtil.sanitizeWeb(email.toLowerCase())*/%>
+			 Our reply will be sent to your email: <%= escapeHtml(email.toLowerCase()) %>
 		<% } else {%>
-			However, the email you gave is incorrect (<%=ServletUtil.sanitzieHtmlWithRegex(email.toLowerCase()) /*ServletUtil.sanitizeWeb(email.toLowerCase())*/%>) and you will not receive a response.
+			However, the email you gave is incorrect (<%= escapeHtml(email == null ? "" : email.toLowerCase()) %>) and you will not receive a response.
 		<% }%>
 		</p>
 		<% if (ServletUtil.isAppPropertyTrue("enableFeedbackRetention")){%>
