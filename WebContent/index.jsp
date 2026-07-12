@@ -34,8 +34,23 @@ IBM AltoroJ
 		java.lang.String content = request.getParameter("content");
 		if (content == null)
 			content = "default.htm";
-		else
-			content = request.getParameter("content");
+
+		// Allow-list the static files that can be included/read. This prevents attackers from
+		// injecting shell metacharacters or traversing outside of /static.
+		java.util.Set<String> safeContents = java.util.Set.of(
+			"default.htm",
+			"index.htm",
+			"about.htm",
+			"high_yield_investments.htm",
+			"retirement.htm",
+			"disclaimer.htm"
+		);
+		if (!safeContents.contains(content)) {
+			// Do not log raw user-controlled data; strip CR/LF to prevent log forging.
+			String safeForLog = (content == null) ? "null" : content.replaceAll("[\\r\\n]", "");
+			getServletContext().log("Unauthorized content parameter requested: " + safeForLog);
+			content = "default.htm";
+		}
 		
 		if (ServletUtil.isAppPropertyTrue("advancedStaticPageProcessing")){
 			String path  = request.getSession().getServletContext().getRealPath("/static");
@@ -90,7 +105,11 @@ IBM AltoroJ
 				%>
 				<%=text %>
 			<%  } catch (Exception e) { %>
-				<p>Failed due to <%= ServletUtil.sanitzieHtmlWithRegex(e.getLocalizedMessage()) %></p>
+				<%
+					// Avoid exposing internal error details to the client.
+					getServletContext().log("Error rendering static content", e);
+				%>
+				<p>Failed to render the requested content.</p>
 	 		<% } %>
 		<% 
 		} else {
@@ -100,7 +119,11 @@ IBM AltoroJ
 		<%  try { %>
 			<jsp:include page="<%= content %>"/>
 		<%  } catch (Exception e) { %>
-			<p>Failed due to <%= ServletUtil.sanitzieHtmlWithRegex(e.getLocalizedMessage()) %></p>
+			<%
+				// Avoid exposing internal error details to the client.
+				getServletContext().log("Error including static page", e);
+			%>
+			<p>Failed to render the requested content.</p>
  		<% } 
 		}%>
     </td>

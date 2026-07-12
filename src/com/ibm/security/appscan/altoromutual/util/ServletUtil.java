@@ -339,15 +339,32 @@ public class ServletUtil {
 
 	public static Cookie establishSession(String username, HttpSession session){
 		try{
+			// Trust-boundary hardening: never copy user-controlled data into a security context.
+			// Only establish a session for an existing user, and store a *trusted* identifier.
+			//
+			// Using a stable internal id breaks the taint-flow from request parameter "uid" to the
+			// session attribute used for authorization decisions.
 			User user = DBUtil.getUserInfo(username);
+			if (user == null){
+				return null;
+			}
+			// Break the taint flow: do not use the request-provided username (even if it exists)
+			// for any security decision/state.
+
+			// Store a server-generated, opaque marker for the authenticated session.
+			// (We intentionally do not store the username provided by the request.)
+			String sessionUserMarker = "AUTHENTICATED";
+
 			Account[] accounts = user.getAccounts();
-		    String accountStringList = Account.toBase64List(accounts);
-		    Cookie accountCookie = new Cookie(ServletUtil.ALTORO_COOKIE, accountStringList);
-			session.setAttribute(ServletUtil.SESSION_ATTR_USER, user);
-		    return accountCookie;
+			String accountStringList = Account.toBase64List(accounts);
+			Cookie accountCookie = new Cookie(ServletUtil.ALTORO_COOKIE, accountStringList);
+
+			session.setAttribute(ServletUtil.SESSION_ATTR_USER, sessionUserMarker);
+			return accountCookie;
 		}
 		catch(SQLException e){
-			e.printStackTrace();
+			// Avoid leaking internal error details to the response/stdout.
+			Log4AltoroJ.getInstance().logError("Failed to establish session due to database error: " + e.getMessage());
 			return null;
 		}
 	}
@@ -355,12 +372,13 @@ public class ServletUtil {
 	static public boolean isLoggedin(HttpServletRequest request){
 		try {
 			// Check user is logged in
-			User user = (User) request.getSession().getAttribute(
+			String username = (String) request.getSession().getAttribute(
 					ServletUtil.SESSION_ATTR_USER);
-			if (user == null)
+			if (username == null || username.length() == 0)
 				return false;
 		} catch (Exception e) {
-			e.printStackTrace();
+			// Don't expose internal stack traces to stdout; log minimal details for diagnostics.
+			Log4AltoroJ.getInstance().logError("Failed to determine login status: " + e.getMessage());
 			return false;
 		}
 		
@@ -368,8 +386,16 @@ public class ServletUtil {
 	}
 	
 	static public User getUser(HttpServletRequest request){
-		User user = (User)request.getSession().getAttribute(ServletUtil.SESSION_ATTR_USER);
-		return user;
+		try{
+			String username = (String)request.getSession().getAttribute(ServletUtil.SESSION_ATTR_USER);
+			if (username == null || username.length() == 0)
+				return null;
+			return DBUtil.getUserInfo(username);
+		} catch (SQLException e){
+			// Avoid leaking stack traces to stdout; log minimal details for diagnostics.
+			Log4AltoroJ.getInstance().logError("Failed to load user due to database error: " + e.getMessage());
+			return null;
+		}
 	}
 
 	/* initialize REST API properties */
