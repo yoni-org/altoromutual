@@ -41,7 +41,21 @@ IBM AltoroJ
 		
 		<form method="post">
 		  <p>
-		  Current Language: <%=(request.getParameter("lang")==null)?"":request.getParameter("lang")%>
+		  <%-- Avoid XSS by enforcing an allow-list for lang and HTML-escaping output. --%>
+		  <%
+			// Only allow known language values; never reflect raw request parameters.
+			String rawLang = request.getParameter("lang");
+			String safeLang = "";
+			if (rawLang != null){
+				String normalizedLang = rawLang.trim().toLowerCase(java.util.Locale.ROOT);
+				if ("international".equals(normalizedLang)){
+					safeLang = "international";
+				} else if ("english".equals(normalizedLang)){
+					safeLang = "english";
+				}
+			}
+		  %>
+		  Current Language: <%= safeLang %>
 		  </p>
 		
 		  <p>

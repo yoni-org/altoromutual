@@ -339,15 +339,39 @@ public class ServletUtil {
 
 	public static Cookie establishSession(String username, HttpSession session){
 		try{
-			User user = DBUtil.getUserInfo(username);
+			// Trust boundary: never persist user-controlled identifiers into the session.
+			// Instead, establish the session using a canonical username fetched from the DB
+			// after successful authentication in LoginServlet.
+			if (username == null)
+				return null;
+			String normalizedUsername = username.trim();
+			if (normalizedUsername.length() == 0)
+				return null;
+
+			User user = DBUtil.getUserInfo(normalizedUsername);
+			if (user == null)
+				return null;
+
 			Account[] accounts = user.getAccounts();
-		    String accountStringList = Account.toBase64List(accounts);
-		    Cookie accountCookie = new Cookie(ServletUtil.ALTORO_COOKIE, accountStringList);
-			session.setAttribute(ServletUtil.SESSION_ATTR_USER, user);
-		    return accountCookie;
+			String accountStringList = Account.toBase64List(accounts);
+			Cookie accountCookie = new Cookie(ServletUtil.ALTORO_COOKIE, accountStringList);
+
+			// Break the taint flow: only allow usernames from the server-side user record.
+			String canonicalUsername = user.getUsername();
+			if (canonicalUsername == null)
+				return null;
+			canonicalUsername = canonicalUsername.trim();
+			if (canonicalUsername.length() == 0)
+				return null;
+			// Allow-list canonical username too (defense-in-depth against DB pollution).
+			if (!canonicalUsername.matches("[A-Za-z0-9._@-]{1,64}"))
+				return null;
+
+			session.setAttribute(ServletUtil.SESSION_ATTR_USER, canonicalUsername);
+			return accountCookie;
 		}
 		catch(SQLException e){
-			e.printStackTrace();
+			Log4AltoroJ.getInstance().logError("Failed to establish session for user: " + e.getMessage());
 			return null;
 		}
 	}
@@ -355,12 +379,13 @@ public class ServletUtil {
 	static public boolean isLoggedin(HttpServletRequest request){
 		try {
 			// Check user is logged in
-			User user = (User) request.getSession().getAttribute(
+			String username = (String) request.getSession().getAttribute(
 					ServletUtil.SESSION_ATTR_USER);
-			if (user == null)
+			if (username == null || username.trim().length() == 0)
 				return false;
 		} catch (Exception e) {
-			e.printStackTrace();
+			// Avoid leaking internal details to stdout/stderr; log server-side instead.
+			Log4AltoroJ.getInstance().logError("Error while checking logged-in status: " + e.getMessage());
 			return false;
 		}
 		
@@ -368,8 +393,15 @@ public class ServletUtil {
 	}
 	
 	static public User getUser(HttpServletRequest request){
-		User user = (User)request.getSession().getAttribute(ServletUtil.SESSION_ATTR_USER);
-		return user;
+		String username = (String)request.getSession().getAttribute(ServletUtil.SESSION_ATTR_USER);
+		if (username == null || username.trim().length() == 0)
+			return null;
+		try {
+			return DBUtil.getUserInfo(username);
+		} catch (SQLException e) {
+			Log4AltoroJ.getInstance().logError("Failed to load user from session username: " + e.getMessage());
+			return null;
+		}
 	}
 
 	/* initialize REST API properties */
@@ -397,11 +429,11 @@ public class ServletUtil {
 			swaggerWriter.write(swaggerProps.toString());
 			swaggerWriter.close();
 		} catch (Exception e) {
+			// Log the exception server-side without printing a stack trace to stdout/stderr.
 			Log4AltoroJ.getInstance().logError("Can't automatically initialize Swagger proerties.\n "
 												+ "Please set \"basePath\" property in /WebContent/swagger/properties.json file manually to match your context path with /api suffix\n"
 												+ "For example: /AltoroJ/api if AltoroJ index page is at http://appscanvm/AltoroJ/index.html /n"
 												+ "Error message: " + e.getMessage());
-//			e.printStackTrace();
 		}
 		
 		//parse swagger properties

@@ -32,10 +32,24 @@ IBM AltoroJ
     <td valign="top" colspan="3" class="bb">
 		<%		
 		java.lang.String content = request.getParameter("content");
-		if (content == null)
+		if (content == null) {
 			content = "default.htm";
-		else
-			content = request.getParameter("content");
+		}
+
+		// Prevent command injection / path traversal by only allowing known static pages
+		// and rejecting any value containing path separators.
+		java.util.Set<String> allowedContents = new java.util.HashSet<String>();
+		allowedContents.add("default.htm");
+		allowedContents.add("personal.htm");
+		allowedContents.add("business.htm");
+		allowedContents.add("inside.htm");
+		allowedContents.add("privacy.htm");
+		allowedContents.add("security.htm");
+		allowedContents.add("inside_contact.htm");
+
+		if (content.contains("/") || content.contains("\\") || !allowedContents.contains(content)) {
+			throw new IllegalArgumentException("Unauthorized content: " + ServletUtil.sanitzieHtmlWithRegex(content));
+		}
 		
 		if (ServletUtil.isAppPropertyTrue("advancedStaticPageProcessing")){
 			String path  = request.getSession().getServletContext().getRealPath("/static");
@@ -90,7 +104,11 @@ IBM AltoroJ
 				%>
 				<%=text %>
 			<%  } catch (Exception e) { %>
-				<p>Failed due to <%= ServletUtil.sanitzieHtmlWithRegex(e.getLocalizedMessage()) %></p>
+				<%-- Avoid leaking internal exception details to the client (CWE-209). Log server-side instead. --%>
+				<%
+					getServletContext().log("Static page processing failed for content=" + content, e);
+				%>
+				<p>Request failed.</p>
 	 		<% } %>
 		<% 
 		} else {
@@ -100,7 +118,11 @@ IBM AltoroJ
 		<%  try { %>
 			<jsp:include page="<%= content %>"/>
 		<%  } catch (Exception e) { %>
-			<p>Failed due to <%= ServletUtil.sanitzieHtmlWithRegex(e.getLocalizedMessage()) %></p>
+			<%-- Avoid leaking internal exception details to the client (CWE-209). Log server-side instead. --%>
+			<%
+				getServletContext().log("JSP include failed for content=" + content, e);
+			%>
+			<p>Request failed.</p>
  		<% } 
 		}%>
     </td>

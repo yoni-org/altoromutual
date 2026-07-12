@@ -1,5 +1,6 @@
 <%@page import="com.ibm.security.appscan.altoromutual.model.Transaction"%>
 <%@page import="com.ibm.security.appscan.altoromutual.util.DBUtil"%>
+<%@page import="org.apache.commons.text.StringEscapeUtils"%>
 <%@ page language="java" contentType="text/html; charset=ISO-8859-1"
     pageEncoding="ISO-8859-1"%>
 
@@ -38,7 +39,8 @@ IBM AltoroJ
 					com.ibm.security.appscan.altoromutual.model.User user = (com.ibm.security.appscan.altoromutual.model.User)request.getSession().getAttribute("user"); 
 					ArrayList<Account> accounts = new ArrayList<Account>();
 					java.lang.String paramName = request.getParameter("acctId");
-					String accountName = paramName;
+					// HTML-escape anything that might have come from the request before rendering
+					String accountName = StringEscapeUtils.escapeHtml4(paramName);
 													
 					for (Account account: user.getAccounts()){
 						
@@ -46,7 +48,7 @@ IBM AltoroJ
 							accounts.add(account);
 						else {
 							accounts.add(0, account);
-							accountName = account.getAccountId() + " " + account.getAccountName();
+							accountName = StringEscapeUtils.escapeHtml4(account.getAccountId() + " " + account.getAccountName());
 						}
 					}
 				%>

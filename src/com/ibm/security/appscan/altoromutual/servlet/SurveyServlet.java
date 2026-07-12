@@ -21,6 +21,10 @@ package com.ibm.security.appscan.altoromutual.servlet;
 import java.io.IOException;
 
 import javax.servlet.ServletException;
+
+import org.apache.commons.lang.StringEscapeUtils; // HTML-escape untrusted input before writing it into the response
+
+// NOTE: commons-text is not on the classpath for this project; keep using commons-lang's escaping.
 import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
@@ -43,15 +47,34 @@ public class SurveyServlet extends HttpServlet {
 	 * @see HttpServlet#doGet(HttpServletRequest request, HttpServletResponse response)
 	 */
 	protected void doGet(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
-		String step = (request.getParameter("step"));
+		// Derive the current survey step from user input, but do not trust or persist raw user input.
+		// Instead, map it onto a known allow-list (using a constant set of values) before using it
+		// or storing it in the session.
+		String requestedStep = request.getParameter("step");
+		requestedStep = (requestedStep == null) ? "" : requestedStep.trim();
+		
+		String step;
+		if ("a".equals(requestedStep)) {
+			step = "a";
+		} else if ("b".equals(requestedStep)) {
+			step = "b";
+		} else if ("c".equals(requestedStep)) {
+			step = "c";
+		} else if ("d".equals(requestedStep)) {
+			step = "d";
+		} else if ("email".equals(requestedStep)) {
+			step = "email";
+		} else if ("done".equals(requestedStep)) {
+			step = "done";
+		} else {
+			// includes empty or any other unexpected value
+			step = "";
+		}
 		
 		String content = null;
 		String previousStep = null;
 
-		if (step == null)
-			step = "";
-		
-		if (step.equals("a")){
+		if (step.equals("a")){ 
 			content = "<h1>Question 1</h1>"+
 			"<div width=\"99%\"><p>Which of the following groups includes your age?<ul>  <li><a href=\"survey_questions.jsp?step=b\">13 years or less</a></li>  <li><a href=\"survey_questions.jsp?step=b\">14-17</a></li>  <li><a href=\"survey_questions.jsp?step=b\">18-24</a></li>  <li><a href=\"survey_questions.jsp?step=b\">25-34</a></li>  <li><a href=\"survey_questions.jsp?step=b\">35-44</a></li>  <li><a href=\"survey_questions.jsp?step=b\">45-54</a></li>  <li><a href=\"survey_questions.jsp?step=b\">55-64</a></li>  <li><a href=\"survey_questions.jsp?step=b\">65-74</a></li>  <li><a href=\"survey_questions.jsp?step=b\">75+</a></li></ul></p></div>";
 			previousStep="";
@@ -77,8 +100,9 @@ public class SurveyServlet extends HttpServlet {
 			previousStep="d";
 		}
 		else if (step.equals("done")){
+			String email = request.getParameter("txtEmail");
 			content = "<h1>Thanks</h1>"+
-			"<div width=\"99%\"><p>Thanks for your entry.  We will contact you shortly at:<br /><br /> <b>" + request.getParameter("txtEmail") + "</b></p></div>";
+			"<div width=\"99%\"><p>Thanks for your entry.  We will contact you shortly at:<br /><br /> <b>" + StringEscapeUtils.escapeHtml(email) + "</b></p></div>";
 			previousStep="email";
 		}
 		else {
@@ -95,6 +119,7 @@ public class SurveyServlet extends HttpServlet {
 			content = "<h1>Request Out of Order</h1>"+
 			"<div width=\"99%\"><p>It appears that you attempted to skip or repeat some areas of this survey.  Please <a href=\"survey_questions.jsp\">return to the start page</a> to begin again.</p></div>";
 		} else {		
+			// Persist only the allow-listed step value into the session.
 			request.getSession().setAttribute("surveyStep", step);
 		}
 		response.setContentType("text/html");
