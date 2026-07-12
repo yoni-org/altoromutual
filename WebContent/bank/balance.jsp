@@ -32,13 +32,14 @@ IBM AltoroJ
 		<%@page import="java.text.SimpleDateFormat"%>
 		<%@page import="java.text.NumberFormat"%>
 		<%@page import="java.text.DecimalFormat"%>
-		<%@page import="java.util.ArrayList"%><div class="fl" style="width: 99%;">
+		<%@page import="java.util.ArrayList"%>
+		<%@ page import="org.apache.commons.text.StringEscapeUtils" %><div class="fl" style="width: 99%;">
 		
 		<%
 					com.ibm.security.appscan.altoromutual.model.User user = (com.ibm.security.appscan.altoromutual.model.User)request.getSession().getAttribute("user"); 
 					ArrayList<Account> accounts = new ArrayList<Account>();
 					java.lang.String paramName = request.getParameter("acctId");
-					String accountName = paramName;
+					String accountName = StringEscapeUtils.escapeHtml4(paramName);
 													
 					for (Account account: user.getAccounts()){
 						
@@ -46,7 +47,7 @@ IBM AltoroJ
 							accounts.add(account);
 						else {
 							accounts.add(0, account);
-							accountName = account.getAccountId() + " " + account.getAccountName();
+							accountName = StringEscapeUtils.escapeHtml4(account.getAccountId() + " " + account.getAccountName());
 						}
 					}
 				%>

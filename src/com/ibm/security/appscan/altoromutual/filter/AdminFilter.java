@@ -63,14 +63,18 @@ public class AdminFilter implements Filter {
 						
 			Object user = request.getSession().getAttribute(ServletUtil.SESSION_ATTR_USER);
 				
-			if ((user != null && ((User)user).getRole() == Role.Admin) 
+			User resolvedUser = null;
+			if (user instanceof User) {
+				resolvedUser = (User) user;
+			}
+			if ((resolvedUser != null && resolvedUser.getRole() == Role.Admin) 
 						|| (admObj != null && admObj instanceof String && ((String)admObj).equals(ServletUtil.SESSION_ATTR_ADMIN_VALUE))){
 				chain.doFilter(req, resp);
 				return;
 			} else if (request.getRequestURL().toString().endsWith("/admin/login.jsp") || request.getRequestURL().toString().endsWith("/admin/doAdminLogin")){
 				chain.doFilter(req, resp);
 				return;
-			} else if (user == null || !(user instanceof User)){
+			} else if (!(user instanceof User) || ((User) user).getUsername() == null || ((User) user).getUsername().trim().length() == 0){
 				((HttpServletResponse)resp).sendRedirect(request.getContextPath()+"/login.jsp");
 				return;
 			} else {

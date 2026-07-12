@@ -31,11 +31,12 @@ IBM AltoroJ
 		<div class="fl" style="width: 99%;">
 		<h1>An Error Has Occurred</h1>
 		
-		<p><% 
+		<p><%
 		if (exception != null) {
-			String message = StringEscapeUtils.escapeHtml4(exception.getMessage());
-			out.println(message);
-			System.out.println(exception.getMessage());
+			// Avoid exposing internal error details to end users (CWE-209).
+			// Log server-side, show a generic message in the response.
+			System.err.println("Unhandled error on notfound.jsp: " + exception);
+			out.println("An unexpected error occurred.");
 		} else {
 			out.println("Page could not be found.");
 		}
