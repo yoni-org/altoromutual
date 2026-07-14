@@ -339,37 +339,83 @@ public class ServletUtil {
 
 	public static Cookie establishSession(String username, HttpSession session){
 		try{
+			// Trust-boundary hardening: resolve the user identity from the database and
+			// store only a stable server-side identifier (String username) in the session.
+			// Avoid storing a mutable User object in session state.
 			User user = DBUtil.getUserInfo(username);
+			if (user == null || user.getUsername() == null)
+				return null;
+
+			String canonicalUsername = user.getUsername().trim().toLowerCase();
+			// Use a conservative allow-list before moving data into session state.
+			if (!isValidUsername(canonicalUsername))
+				return null;
+
 			Account[] accounts = user.getAccounts();
-		    String accountStringList = Account.toBase64List(accounts);
-		    Cookie accountCookie = new Cookie(ServletUtil.ALTORO_COOKIE, accountStringList);
-			session.setAttribute(ServletUtil.SESSION_ATTR_USER, user);
-		    return accountCookie;
+			String accountStringList = Account.toBase64List(accounts);
+			Cookie accountCookie = new Cookie(ServletUtil.ALTORO_COOKIE, accountStringList);
+			// Harden cookie flags at creation time so all callers are protected.
+			accountCookie.setHttpOnly(true);
+			accountCookie.setSecure(true);
+
+			// Store only the canonical username in the session.
+			session.setAttribute(ServletUtil.SESSION_ATTR_USER, canonicalUsername);
+			// Preserve legacy attribute name for older code paths.
+			session.setAttribute(ServletUtil.SESSION_ATTR_USER + "Name", canonicalUsername);
+			return accountCookie;
 		}
 		catch(SQLException e){
-			e.printStackTrace();
+			Log4AltoroJ.getInstance().logError("Failed to establish session due to a database error: " + e.getMessage());
 			return null;
 		}
+	}
+
+	/**
+	 * Allow-list for usernames crossing into server-side session state.
+	 * Keeps behavior compatible with typical AltoroJ usernames while preventing
+	 * special characters and control characters.
+	 */
+	private static boolean isValidUsername(String username) {
+		return username != null && username.length() > 0 && username.length() <= 64
+				&& username.matches("[a-z0-9._-]+");
 	}
 	
 	static public boolean isLoggedin(HttpServletRequest request){
 		try {
-			// Check user is logged in
-			User user = (User) request.getSession().getAttribute(
-					ServletUtil.SESSION_ATTR_USER);
-			if (user == null)
-				return false;
+			// Check user is logged in: accept either a stored User object or the legacy username String.
+			Object sessionUser = request.getSession().getAttribute(ServletUtil.SESSION_ATTR_USER);
+			if (sessionUser instanceof User)
+				return ((User) sessionUser).getUsername() != null;
+			if (sessionUser instanceof String)
+				return !((String) sessionUser).trim().isEmpty();
+
+			String legacyName = (String) request.getSession().getAttribute(ServletUtil.SESSION_ATTR_USER + "Name");
+			return legacyName != null && !legacyName.trim().isEmpty();
 		} catch (Exception e) {
-			e.printStackTrace();
+			Log4AltoroJ.getInstance().logError("Failed to check login state: " + e.getMessage());
 			return false;
 		}
-		
-		return true;
 	}
 	
 	static public User getUser(HttpServletRequest request){
-		User user = (User)request.getSession().getAttribute(ServletUtil.SESSION_ATTR_USER);
-		return user;
+		try {
+			Object sessionUser = request.getSession().getAttribute(ServletUtil.SESSION_ATTR_USER);
+			if (sessionUser instanceof User)
+				return (User) sessionUser;
+
+			String username = null;
+			if (sessionUser instanceof String)
+				username = (String) sessionUser;
+			else
+				username = (String) request.getSession().getAttribute(ServletUtil.SESSION_ATTR_USER + "Name");
+
+			if (username == null || username.trim().isEmpty())
+				return null;
+			return DBUtil.getUserInfo(username);
+		} catch (Exception e) {
+			Log4AltoroJ.getInstance().logError("Failed to load user from session: " + e.getMessage());
+			return null;
+		}
 	}
 
 	/* initialize REST API properties */

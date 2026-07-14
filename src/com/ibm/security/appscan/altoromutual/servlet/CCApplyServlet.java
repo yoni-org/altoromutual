@@ -45,7 +45,7 @@ public class CCApplyServlet extends HttpServlet {
 		
 		try {
 			String passwd = request.getParameter("passwd");
-			User user = (User)(request.getSession().getAttribute(ServletUtil.SESSION_ATTR_USER));
+			User user = ServletUtil.getUser(request);
 			
 			//correct password entered
 			if (DBUtil.isValidUser(user.getUsername(), passwd.trim().toLowerCase())) {

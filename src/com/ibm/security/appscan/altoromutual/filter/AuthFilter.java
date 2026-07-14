@@ -58,8 +58,9 @@ public class AuthFilter implements Filter {
 	public void doFilter(ServletRequest req, ServletResponse resp, FilterChain chain) throws IOException, ServletException {
 		if (req instanceof HttpServletRequest){
 			HttpServletRequest request = (HttpServletRequest)req;
-			Object user = request.getSession().getAttribute(ServletUtil.SESSION_ATTR_USER);
-			if (user == null || !(user instanceof User)){
+			// Session stores username only; resolve the User via ServletUtil
+			User user = ServletUtil.getUser(request);
+			if (user == null){
 				((HttpServletResponse)resp).sendRedirect(request.getContextPath()+"/login.jsp");
 				return;
 			}

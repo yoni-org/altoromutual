@@ -27,13 +27,14 @@ IBM AltoroJ
 	<jsp:include page="membertoc.jspf"/>
     <td valign="top" colspan="3" class="bb">
 		<%@page import="com.ibm.security.appscan.altoromutual.util.ServletUtil"%>
+		<%@page import="org.apache.commons.lang.StringEscapeUtils"%>
 		<div class="fl" style="width: 99%;">
 			<h1>Search News Articles</h1>
 			<form id="QueryXpath" method="get" action="<%=request.getRequestURL()%>">
 			  Search our news articles database
 			  <br /><br />
 				<input type="hidden" id=content" name="content" value="queryxpath.jsp"/>
-				<input type="text" id="query" name="query" width=450 value="<%=(request.getParameter("query")==null)?"Enter title (e.g. Watchfire)":request.getParameter("query")%>"/>
+				<input type="text" id="query" name="query" width=450 value="<%=(request.getParameter("query")==null)?"Enter title (e.g. Watchfire)":StringEscapeUtils.escapeHtml(request.getParameter("query"))%>"/>
 				<input type="submit" width=75 id="Button1" value="Query">
 			  <br /><br />
 			<%

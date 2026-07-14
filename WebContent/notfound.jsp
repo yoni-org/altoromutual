@@ -1,4 +1,3 @@
-<%@page import="org.apache.commons.lang3.StringEscapeUtils"%>
 <%@ page language="java" contentType="text/html; charset=ISO-8859-1"
     pageEncoding="ISO-8859-1"%>
 
@@ -33,9 +32,10 @@ IBM AltoroJ
 		
 		<p><% 
 		if (exception != null) {
-			String message = StringEscapeUtils.escapeHtml4(exception.getMessage());
-			out.println(message);
-			System.out.println(exception.getMessage());
+			// Do not disclose internal exception details to the user (CWE-209).
+			// Log server-side only and show a generic message.
+			System.err.println(exception);
+			out.println("An unexpected error occurred.");
 		} else {
 			out.println("Page could not be found.");
 		}
