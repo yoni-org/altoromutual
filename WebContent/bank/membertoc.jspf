@@ -27,7 +27,12 @@ response.setHeader("Pragma","no-cache");
 %>
 
 <%@page import="com.ibm.security.appscan.altoromutual.model.User"%><table cellspacing="0" width="100%">
-<% User user = (com.ibm.security.appscan.altoromutual.model.User)request.getSession().getAttribute("user"); %>
+<%
+	// Authorization decisions must be based only on the authenticated, strongly-typed User
+	// loaded from the canonical session attribute. The session stores a username string;
+	// resolve it to a User via ServletUtil so roles cannot be spoofed by tampering.
+	User user = ServletUtil.getUser(request);
+%>
 
     <td valign="top" class="cc br bb">
         <br style="line-height: 10px;"/>
@@ -41,7 +46,20 @@ response.setHeader("Pragma","no-cache");
             <li><a id="MenuHyperLink4" href="<%=(specialLink != null && specialLink.length()>0)? specialLink : (request.getContextPath()+"/bank/queryxpath.jsp")%>">Search News Articles</a></li>
             <li><a id="MenuHyperLink5" href="<%=request.getContextPath()%>/bank/customize.jsp">Customize Site Language</a></li>
         </ul>
-		<%if (user.getRole() == User.Role.Admin){ %>
+		<%
+			// Render admin menu only for a user resolved from the trusted session identity.
+			// Avoid relying on potentially spoofable role values.
+			boolean isAdmin = false;
+			if (user != null) {
+				try {
+					String sessionUsername = (String) request.getSession().getAttribute(ServletUtil.SESSION_ATTR_USER);
+					isAdmin = sessionUsername != null && ServletUtil.SESSION_ATTR_ADMIN_VALUE.equalsIgnoreCase(sessionUsername);
+				} catch (Exception e) {
+					isAdmin = false;
+				}
+			}
+			if (isAdmin) {
+		%>
 		<span id="_ctl0__ctl0_Content_Administration">
 			<br style="line-height: 10px;"/>
 			<b>ADMINISTRATION</b>

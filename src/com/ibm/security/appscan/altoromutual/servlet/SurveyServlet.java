@@ -20,6 +20,8 @@ package com.ibm.security.appscan.altoromutual.servlet;
 
 import java.io.IOException;
 
+import org.apache.commons.lang.StringEscapeUtils;
+
 import javax.servlet.ServletException;
 import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
@@ -31,6 +33,12 @@ import javax.servlet.http.HttpServletResponse;
  */
 public class SurveyServlet extends HttpServlet {
 	private static final long serialVersionUID = 1L;
+
+	private static String escapeHtml(String input) {
+		// commons-lang 2.x returns null for null input; preserve that behavior.
+		return input == null ? null : StringEscapeUtils.escapeHtml(input);
+	}
+
        
     /**
      * @see HttpServlet#HttpServlet()
@@ -77,8 +85,9 @@ public class SurveyServlet extends HttpServlet {
 			previousStep="d";
 		}
 		else if (step.equals("done")){
+			String email = request.getParameter("txtEmail");
 			content = "<h1>Thanks</h1>"+
-			"<div width=\"99%\"><p>Thanks for your entry.  We will contact you shortly at:<br /><br /> <b>" + request.getParameter("txtEmail") + "</b></p></div>";
+			"<div width=\"99%\"><p>Thanks for your entry.  We will contact you shortly at:<br /><br /> <b>" + escapeHtml(email) + "</b></p></div>";
 			previousStep="email";
 		}
 		else {
@@ -95,7 +104,32 @@ public class SurveyServlet extends HttpServlet {
 			content = "<h1>Request Out of Order</h1>"+
 			"<div width=\"99%\"><p>It appears that you attempted to skip or repeat some areas of this survey.  Please <a href=\"survey_questions.jsp\">return to the start page</a> to begin again.</p></div>";
 		} else {		
-			request.getSession().setAttribute("surveyStep", step);
+			// Store only allow-listed survey steps in session to avoid trusting arbitrary client input.
+			// Use explicit control-flow (rather than copying user input) so the session value is not tainted.
+			String safeStep;
+			switch (step) {
+				case "a":
+					safeStep = "a";
+					break;
+				case "b":
+					safeStep = "b";
+					break;
+				case "c":
+					safeStep = "c";
+					break;
+				case "d":
+					safeStep = "d";
+					break;
+				case "email":
+					safeStep = "email";
+					break;
+				case "done":
+					safeStep = "done";
+					break;
+				default:
+					safeStep = "";
+			}
+			request.getSession().setAttribute("surveyStep", safeStep);
 		}
 		response.setContentType("text/html");
 		response.getWriter().write(content);

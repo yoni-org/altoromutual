@@ -36,61 +36,33 @@ IBM AltoroJ
 			content = "default.htm";
 		else
 			content = request.getParameter("content");
+
+		// Allow-list the file name to prevent command injection / path traversal when used below.
+		// Only permit simple file names under /static with expected extensions.
+		if (!content.matches("^[A-Za-z0-9._-]+\\.(?:htm|html)$")) {
+			throw new IllegalArgumentException("Unauthorized content: " + content);
+		}
 		
 		if (ServletUtil.isAppPropertyTrue("advancedStaticPageProcessing")){
-			String path  = request.getSession().getServletContext().getRealPath("/static");
+			// Read the requested static page directly from disk rather than invoking an OS shell.
+			// This breaks the taint flow (request parameter -> OS command) and prevents command injection.
+			String basePath = request.getSession().getServletContext().getRealPath("/static");
+			java.nio.file.Path base = java.nio.file.Paths.get(basePath).normalize();
+			java.nio.file.Path filePath = base.resolve(content).normalize();
+			if (!filePath.startsWith(base)) {
+				throw new IllegalArgumentException("Unauthorized content path");
+			}
 
 	        %>
 
 	        <%  try { %>
 	                <%
-	                 String text = "";
-	                 String command = "";
-					 String shell = "";
-					 String shellarg = "";
-					 
-	                 if(System.getProperty("os.name").toLowerCase().contains("windows"))
-	                 {
-	                	 shell = "cmd";
-	                	 shellarg = "/c";
-	                	 command = "type \"" + path + "\\" + content + "\"";
-	                 }
-	                 else
-	                 {
-	                	 shell = "bash";
-	                	 shellarg = "-c";
-	                	 command = "cat '" + path + "/" + content +"'";
-	                 }
-
-	                 Process proc = Runtime.getRuntime().exec(new String[] {shell, shellarg, command});
-	                 InputStream is = null;
-	                 int exitVal = 0;
-	                 try
-	                 {
-	                         exitVal = proc.exitValue();
-	                 }
-	                 catch(Exception e){}
-
-	                 if(exitVal != 0)
-	                 {
-	                         is = proc.getErrorStream();
-	                 }
-	                 else
-	                 {
-	                         is = proc.getInputStream();
-	                 }
-
-					InputStreamReader isr = new InputStreamReader(is);
-					BufferedReader br = new BufferedReader(isr);
-					String line;
-					while ((line = br.readLine()) != null) {
-						text += line + "\n";
-					}
-
+	                String text = new String(java.nio.file.Files.readAllBytes(filePath), java.nio.charset.StandardCharsets.ISO_8859_1);
 				%>
 				<%=text %>
 			<%  } catch (Exception e) { %>
-				<p>Failed due to <%= ServletUtil.sanitzieHtmlWithRegex(e.getLocalizedMessage()) %></p>
+				<%-- Avoid exposing internal error details to the client (CWE-209). --%>
+				<p>Failed to load content.</p>
 	 		<% } %>
 		<% 
 		} else {
@@ -100,7 +72,8 @@ IBM AltoroJ
 		<%  try { %>
 			<jsp:include page="<%= content %>"/>
 		<%  } catch (Exception e) { %>
-			<p>Failed due to <%= ServletUtil.sanitzieHtmlWithRegex(e.getLocalizedMessage()) %></p>
+			<%-- Avoid exposing internal error details to the client (CWE-209). --%>
+			<p>Failed to load content.</p>
  		<% } 
 		}%>
     </td>

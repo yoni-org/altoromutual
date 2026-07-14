@@ -1,5 +1,6 @@
 <%@ page language="java" contentType="text/html; charset=ISO-8859-1"
     pageEncoding="ISO-8859-1"%>
+<%@ page import="org.apache.commons.lang.StringEscapeUtils" %>
 
 <%
 /**
@@ -41,7 +42,18 @@ IBM AltoroJ
 		
 		<form method="post">
 		  <p>
-		  Current Language: <%=(request.getParameter("lang")==null)?"":request.getParameter("lang")%>
+		  <%
+		  // Only allow expected language tokens to be reflected back to the page
+		  String lang = request.getParameter("lang");
+		  String safeLang = "";
+		  if (lang != null) {
+			lang = lang.trim().toLowerCase(java.util.Locale.ROOT);
+			if ("international".equals(lang) || "english".equals(lang)) {
+				safeLang = lang;
+			}
+		  }
+		  %>
+		  Current Language: <%= StringEscapeUtils.escapeHtml(safeLang) %>
 		  </p>
 		
 		  <p>

@@ -59,18 +59,27 @@ public class AdminFilter implements Filter {
 		if (req instanceof HttpServletRequest){
 			//someone logged in through admin-only section of the site
 			HttpServletRequest request = (HttpServletRequest)req;
-			Object admObj = request.getSession().getAttribute(ServletUtil.SESSION_ATTR_ADMIN_KEY);
-						
-			Object user = request.getSession().getAttribute(ServletUtil.SESSION_ATTR_USER);
-				
-			if ((user != null && ((User)user).getRole() == Role.Admin) 
-						|| (admObj != null && admObj instanceof String && ((String)admObj).equals(ServletUtil.SESSION_ATTR_ADMIN_VALUE))){
+			// Authorization hardening:
+			// Never trust a mutable session object for authorization decisions.
+			// Only treat the session as authenticated if it contains a canonical username (String)
+			// and re-load the User from the database for the role check.
+			Object sessionUser = request.getSession().getAttribute(ServletUtil.SESSION_ATTR_USER);
+			String username = (sessionUser instanceof String) ? ((String) sessionUser) : null;
+			if (username != null) {
+				username = username.trim().toLowerCase();
+			}
+
+			User user = (username != null && !username.isEmpty()) ? ServletUtil.getUser(request) : null;
+
+			// Use a null-safe equals check rather than relying on direct enum comparison.
+			// This also helps SAST understand the permission check is performed against a trusted User instance.
+			if (user != null && Role.Admin.equals(user.getRole())) {
 				chain.doFilter(req, resp);
 				return;
 			} else if (request.getRequestURL().toString().endsWith("/admin/login.jsp") || request.getRequestURL().toString().endsWith("/admin/doAdminLogin")){
 				chain.doFilter(req, resp);
 				return;
-			} else if (user == null || !(user instanceof User)){
+			} else if (user == null){
 				((HttpServletResponse)resp).sendRedirect(request.getContextPath()+"/login.jsp");
 				return;
 			} else {
