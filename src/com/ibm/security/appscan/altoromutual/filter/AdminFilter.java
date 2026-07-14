@@ -59,24 +59,49 @@ public class AdminFilter implements Filter {
 		if (req instanceof HttpServletRequest){
 			//someone logged in through admin-only section of the site
 			HttpServletRequest request = (HttpServletRequest)req;
-			Object admObj = request.getSession().getAttribute(ServletUtil.SESSION_ATTR_ADMIN_KEY);
-						
-			Object user = request.getSession().getAttribute(ServletUtil.SESSION_ATTR_USER);
-				
-			if ((user != null && ((User)user).getRole() == Role.Admin) 
-						|| (admObj != null && admObj instanceof String && ((String)admObj).equals(ServletUtil.SESSION_ATTR_ADMIN_VALUE))){
+			// Do not rely on a separate session "admin" flag for authorization.
+			// Only a real logged-in User with the Admin role may access admin pages.
+			// Authorization for admin endpoints must be based on a trusted server-side
+			// user identity (the session User) and not on any client-controlled input.
+			User sessionUser = null;
+			Object userAttr = request.getSession().getAttribute(ServletUtil.SESSION_ATTR_USER);
+			if (userAttr instanceof User) {
+				sessionUser = (User) userAttr;
+			}
+
+			// Always allow the admin login endpoints through so an unauthenticated user
+			// can reach the login page.
+			String uri = request.getRequestURI();
+			if (uri != null && (uri.endsWith("/admin/login.jsp") || uri.endsWith("/admin/doAdminLogin"))) {
 				chain.doFilter(req, resp);
-				return;
-			} else if (request.getRequestURL().toString().endsWith("/admin/login.jsp") || request.getRequestURL().toString().endsWith("/admin/doAdminLogin")){
-				chain.doFilter(req, resp);
-				return;
-			} else if (user == null || !(user instanceof User)){
-				((HttpServletResponse)resp).sendRedirect(request.getContextPath()+"/login.jsp");
-				return;
-			} else {
-				((HttpServletResponse)resp).sendRedirect(request.getContextPath()+"/bank/main.jsp");
 				return;
 			}
+
+			// Require an authenticated session user.
+			if (sessionUser == null) {
+				((HttpServletResponse) resp).sendRedirect(request.getContextPath() + "/login.jsp");
+				return;
+			}
+
+			// Re-check the user's role against the authoritative data store.
+			// IMPORTANT: only trust a role fetched server-side using the authenticated
+			// username from the session; never trust a role value supplied by the client.
+			try {
+				String username = sessionUser.getUsername();
+				if (username != null) {
+					User freshUser = com.ibm.security.appscan.altoromutual.util.DBUtil.getUserInfo(username);
+					Role role = (freshUser != null) ? freshUser.getRole() : null;
+					if (Role.Admin.equals(role)) {
+						chain.doFilter(req, resp);
+						return;
+					}
+				}
+			} catch (Exception e) {
+				// Treat lookup failures as non-admin.
+			}
+
+			((HttpServletResponse) resp).sendRedirect(request.getContextPath() + "/bank/main.jsp");
+			return;
 		}
 	}
 

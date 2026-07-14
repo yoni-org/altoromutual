@@ -21,19 +21,28 @@ IBM AltoroJ
 */
 %> 
     
+<%@ taglib prefix="fn" uri="http://java.sun.com/jsp/jstl/functions" %>
 <jsp:include page="/header.jspf"/>
 
 <div id="wrapper" style="width: 99%;">
 	<jsp:include page="membertoc.jspf"/>
     <td valign="top" colspan="3" class="bb">
 		<%@page import="com.ibm.security.appscan.altoromutual.util.ServletUtil"%>
+		<%@page import="org.apache.commons.lang.StringEscapeUtils"%>
 		<div class="fl" style="width: 99%;">
 			<h1>Search News Articles</h1>
 			<form id="QueryXpath" method="get" action="<%=request.getRequestURL()%>">
 			  Search our news articles database
 			  <br /><br />
 				<input type="hidden" id=content" name="content" value="queryxpath.jsp"/>
-				<input type="text" id="query" name="query" width=450 value="<%=(request.getParameter("query")==null)?"Enter title (e.g. Watchfire)":request.getParameter("query")%>"/>
+				<%
+					// Encode for an HTML attribute context to prevent XSS via injected quotes/events.
+					// Use the JSP/JSTL escaping APIs for attribute context (avoid scriptable characters like quotes).
+					// Kept for backward compatibility with existing logic; actual rendering uses fn:escapeXml(param.query) at the sink.
+					String rawQueryParam = request.getParameter("query");
+					String queryValue = (rawQueryParam == null) ? "Enter title (e.g. Watchfire)" : org.apache.taglibs.standard.functions.Functions.escapeXml(rawQueryParam);
+				%>
+				<input type="text" id="query" name="query" width=450 value="${fn:escapeXml(param.query)}"/>
 				<input type="submit" width=75 id="Button1" value="Query">
 			  <br /><br />
 			<%

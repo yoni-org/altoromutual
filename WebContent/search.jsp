@@ -27,6 +27,8 @@ IBM AltoroJ
 	<jsp:include page="toc.jspf"/>
     <td valign="top" colspan="3" class="bb">
 		<%@page import="com.ibm.security.appscan.altoromutual.util.ServletUtil"%>
+		<%@page import="org.apache.commons.lang.StringEscapeUtils"%>
+		<%@page import="java.util.Objects"%>
 	
 		<%
 		String query = request.getParameter("query");
@@ -41,7 +43,7 @@ IBM AltoroJ
 		
 		<p>No results were found for the query:<br /><br />
 		
-		<%= query %>
+		<%= StringEscapeUtils.escapeHtml(Objects.toString(query, "")) %>
 		
 		</div>    
     </td>	
