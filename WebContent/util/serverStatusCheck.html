@@ -38,42 +38,53 @@ function StateChangeForJSON()
 {
 	if(xmlHttp.readyState == 4 && xmlHttp.status == 200)
 	{
-		var jsonObj = eval('('+ xmlHttp.responseText + ')');
+		// Parse JSON safely instead of using eval (prevents code injection)
+		var jsonObj;
+		try {
+			jsonObj = JSON.parse(xmlHttp.responseText);
+		} catch (e) {
+			// If the response is not valid JSON, treat as an error
+			x = document.getElementById('FetchHostName');
+			x.textContent = (sLastHostName == null) ? '' : String(sLastHostName);
+			x = document.getElementById('FetchHostStatus');
+			x.textContent = 'The status response was invalid.';
+			return;
+		}
 		var jsonFetchHostStatus = jsonObj["HostStatus"];
-		var jsonFetchHostName=jsonObj["HostName"];
-		//get JSON values and output
-		x=document.getElementById('FetchHostName');
-		x.innerHTML=jsonFetchHostName;
-		x=document.getElementById('FetchHostStatus');
-		x.innerHTML=jsonFetchHostStatus;
+		var jsonFetchHostName = jsonObj["HostName"];
+		// get JSON values and output (avoid DOM XSS: use textContent, not innerHTML)
+		x = document.getElementById('FetchHostName');
+		x.textContent = (jsonFetchHostName == null) ? '' : String(jsonFetchHostName);
+		x = document.getElementById('FetchHostStatus');
+		x.textContent = (jsonFetchHostStatus == null) ? '' : String(jsonFetchHostStatus);
 	}
 	else if(xmlHttp.readyState == 4 && xmlHttp.status == 500)
 	{
-		x=document.getElementById('FetchHostName');
-		x.innerHTML=sLastHostName;
-		x=document.getElementById('FetchHostStatus');
-		x.innerHTML='The service returned an error. Please be patient while our administrators fix the issue.';
+		x = document.getElementById('FetchHostName');
+		x.textContent = (sLastHostName == null) ? '' : String(sLastHostName);
+		x = document.getElementById('FetchHostStatus');
+		x.textContent = 'The service returned an error. Please be patient while our administrators fix the issue.';
 	}
 	else if(xmlHttp.readyState == 4 && xmlHttp.status == 404)
 	{
-		x=document.getElementById('FetchHostName');
-		x.innerHTML=sLastHostName;
-		x=document.getElementById('FetchHostStatus');
-		x.innerHTML='The service returned an error. The status service appears to not be available';
+		x = document.getElementById('FetchHostName');
+		x.textContent = (sLastHostName == null) ? '' : String(sLastHostName);
+		x = document.getElementById('FetchHostStatus');
+		x.textContent = 'The service returned an error. The status service appears to not be available';
 	}
 	else if(xmlHttp.readyState == 4 && xmlHttp.status == 401)
 	{
-		x=document.getElementById('FetchHostName');
-		x.innerHTML=sLastHostName;
-		x=document.getElementById('FetchHostStatus');
-		x.innerHTML='The service returned a 401 unauthorized error, indicating it was implemented incorrectly';
+		x = document.getElementById('FetchHostName');
+		x.textContent = (sLastHostName == null) ? '' : String(sLastHostName);
+		x = document.getElementById('FetchHostStatus');
+		x.textContent = 'The service returned a 401 unauthorized error, indicating it was implemented incorrectly';
 	}
 	else if(xmlHttp.readyState == 4 && xmlHttp.status == 302)
 	{
-		x=document.getElementById('FetchHostName');
-		x.innerHTML=sLastHostName;
-		x=document.getElementById('FetchHostStatus');
-		x.innerHTML='The service returned a 302 redirect, indicating it was implemented incorrectly';
+		x = document.getElementById('FetchHostName');
+		x.textContent = (sLastHostName == null) ? '' : String(sLastHostName);
+		x = document.getElementById('FetchHostStatus');
+		x.textContent = 'The service returned a 302 redirect, indicating it was implemented incorrectly';
 	}
 }
 

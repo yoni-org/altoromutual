@@ -339,15 +339,25 @@ public class ServletUtil {
 
 	public static Cookie establishSession(String username, HttpSession session){
 		try{
+			// Trust boundary fix: never use a client-supplied identifier as the session principal.
+			// Re-resolve the authenticated user from a trusted server-side source and store only
+			// the server-controlled identity (canonical username) in the session.
 			User user = DBUtil.getUserInfo(username);
+			if (user == null) {
+				return null;
+			}
+
 			Account[] accounts = user.getAccounts();
-		    String accountStringList = Account.toBase64List(accounts);
-		    Cookie accountCookie = new Cookie(ServletUtil.ALTORO_COOKIE, accountStringList);
-			session.setAttribute(ServletUtil.SESSION_ATTR_USER, user);
-		    return accountCookie;
+			String accountStringList = Account.toBase64List(accounts);
+			Cookie accountCookie = new Cookie(ServletUtil.ALTORO_COOKIE, accountStringList);
+
+			// Store only an immutable identifier; never store a mutable/deserializable object
+			// built from boundary input as the authenticated principal.
+			session.setAttribute(ServletUtil.SESSION_ATTR_USER, user.getUsername());
+			return accountCookie;
 		}
 		catch(SQLException e){
-			e.printStackTrace();
+			Log4AltoroJ.getInstance().logError("Failed to establish session due to a database error.");
 			return null;
 		}
 	}
@@ -355,21 +365,30 @@ public class ServletUtil {
 	static public boolean isLoggedin(HttpServletRequest request){
 		try {
 			// Check user is logged in
-			User user = (User) request.getSession().getAttribute(
-					ServletUtil.SESSION_ATTR_USER);
-			if (user == null)
-				return false;
+			return getUser(request) != null;
 		} catch (Exception e) {
-			e.printStackTrace();
+			// Avoid leaking internal details to stdout/stderr; log a generic message instead.
+			Log4AltoroJ.getInstance().logError("Failed to determine login state due to an internal error.");
 			return false;
 		}
-		
-		return true;
 	}
 	
 	static public User getUser(HttpServletRequest request){
-		User user = (User)request.getSession().getAttribute(ServletUtil.SESSION_ATTR_USER);
-		return user;
+		Object sessionValue = request.getSession().getAttribute(ServletUtil.SESSION_ATTR_USER);
+		if (!(sessionValue instanceof String)) {
+			return null;
+		}
+		String username = ((String) sessionValue).trim().toLowerCase();
+		if (username.length() == 0) {
+			return null;
+		}
+
+		try {
+			// Always fetch a fresh User from the authoritative store.
+			return DBUtil.getUserInfo(username);
+		} catch (SQLException e) {
+			return null;
+		}
 	}
 
 	/* initialize REST API properties */

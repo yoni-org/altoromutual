@@ -27,7 +27,7 @@ response.setHeader("Pragma","no-cache");
 %>
 
 <%@page import="com.ibm.security.appscan.altoromutual.model.User"%><table cellspacing="0" width="100%">
-<% User user = (com.ibm.security.appscan.altoromutual.model.User)request.getSession().getAttribute("user"); %>
+<% User user = com.ibm.security.appscan.altoromutual.util.ServletUtil.getUser(request); %>
 
     <td valign="top" class="cc br bb">
         <br style="line-height: 10px;"/>
@@ -41,7 +41,12 @@ response.setHeader("Pragma","no-cache");
             <li><a id="MenuHyperLink4" href="<%=(specialLink != null && specialLink.length()>0)? specialLink : (request.getContextPath()+"/bank/queryxpath.jsp")%>">Search News Articles</a></li>
             <li><a id="MenuHyperLink5" href="<%=request.getContextPath()%>/bank/customize.jsp">Customize Site Language</a></li>
         </ul>
-		<%if (user.getRole() == User.Role.Admin){ %>
+		<%
+			// Permission check: never rely solely on client-influenced/session-stored role state.
+			// Require both an authenticated User and the server-side admin flag set at login.
+			boolean isAdmin = (user != null) && ServletUtil.SESSION_ATTR_ADMIN_VALUE.equals(session.getAttribute(ServletUtil.SESSION_ATTR_ADMIN_KEY));
+			if (isAdmin) {
+		%>
 		<span id="_ctl0__ctl0_Content_Administration">
 			<br style="line-height: 10px;"/>
 			<b>ADMINISTRATION</b>
@@ -52,6 +57,6 @@ response.setHeader("Pragma","no-cache");
 			<% } %>
 			</ul>
 		</span>
-		<%} %>
+		<% } %>
     </td>
 <!-- MEMBER TOC END -->

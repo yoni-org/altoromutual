@@ -19,6 +19,8 @@ package com.ibm.security.appscan.altoromutual.model;
 
 import java.sql.SQLException;
 import java.util.Date;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 import com.ibm.security.appscan.altoromutual.util.DBUtil;
 
@@ -30,6 +32,7 @@ import com.ibm.security.appscan.altoromutual.util.DBUtil;
 public class User implements java.io.Serializable{
 
 	private static final long serialVersionUID = -4566649173574593144L;
+	private static final Logger LOGGER = Logger.getLogger(User.class.getName());
 	
 	public static enum Role{User, Admin};
 	
@@ -77,7 +80,8 @@ public class User implements java.io.Serializable{
 		try {
 			return DBUtil.getAccounts(username);
 		} catch (SQLException e) {
-			e.printStackTrace();
+			// Avoid exposing internal stack traces to callers/log consumers.
+			LOGGER.log(Level.WARNING, "Failed to load accounts for user", e);
 			return null;
 		}
 	}

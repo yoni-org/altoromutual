@@ -33,9 +33,10 @@ IBM AltoroJ
 		
 		<p><% 
 		if (exception != null) {
-			String message = StringEscapeUtils.escapeHtml4(exception.getMessage());
-			out.println(message);
+			// Avoid leaking internal exception details to the client (CWE-209).
+			// Log server-side only; show a generic message to the user.
 			System.out.println(exception.getMessage());
+			out.println("An unexpected error occurred.");
 		} else {
 			out.println("Page could not be found.");
 		}
