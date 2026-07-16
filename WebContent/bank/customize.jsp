@@ -1,5 +1,6 @@
 <%@ page language="java" contentType="text/html; charset=ISO-8859-1"
     pageEncoding="ISO-8859-1"%>
+<%@ page import="org.apache.commons.text.StringEscapeUtils" %>
 
 <%
 /**
@@ -41,7 +42,7 @@ IBM AltoroJ
 		
 		<form method="post">
 		  <p>
-		  Current Language: <%=(request.getParameter("lang")==null)?"":request.getParameter("lang")%>
+		  Current Language: <%=(request.getParameter("lang")==null)?"":StringEscapeUtils.escapeHtml4(request.getParameter("lang"))%>
 		  </p>
 		
 		  <p>

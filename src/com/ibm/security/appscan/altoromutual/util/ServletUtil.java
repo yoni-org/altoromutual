@@ -339,17 +339,55 @@ public class ServletUtil {
 
 	public static Cookie establishSession(String username, HttpSession session){
 		try{
-			User user = DBUtil.getUserInfo(username);
+			// Trust boundary fix: never persist or trust raw request-derived identity.
+			// Only allow a canonical, validated username and only store the server-side
+			// authoritative User object fetched from the database.
+			String canonicalUsername = canonicalizeUsername(username);
+			if (canonicalUsername == null) {
+				return null;
+			}
+
+			User user = DBUtil.getUserInfo(canonicalUsername);
+			if (user == null) {
+				return null;
+			}
+
 			Account[] accounts = user.getAccounts();
 		    String accountStringList = Account.toBase64List(accounts);
 		    Cookie accountCookie = new Cookie(ServletUtil.ALTORO_COOKIE, accountStringList);
-			session.setAttribute(ServletUtil.SESSION_ATTR_USER, user);
+
+			// Store only trusted, server-side user state in the existing session.
+			// (Do not invalidate the passed-in session here; caller controls lifecycle.)
+			if (session != null) {
+				session.setAttribute(ServletUtil.SESSION_ATTR_USER, user);
+			}
 		    return accountCookie;
 		}
 		catch(SQLException e){
-			e.printStackTrace();
+			// Avoid leaking internal details to stdout/stderr; log a generic message instead.
+			Log4AltoroJ.getInstance().logError("Failed to establish session due to a database error.");
 			return null;
 		}
+	}
+
+	/**
+	 * Canonicalize and strictly validate a username coming from outside the trust boundary.
+	 * Returns null when the username is missing or does not match an allow-list.
+	 */
+	private static String canonicalizeUsername(String username) {
+		if (username == null) {
+			return null;
+		}
+		String candidate = username.trim();
+		if (candidate.length() == 0) {
+			return null;
+		}
+		// Allow-list: typical Altoro usernames are simple identifiers. Restrict to a safe subset
+		// to avoid persisting attacker-controlled objects/values into the session.
+		if (!candidate.matches("[A-Za-z0-9_.-]{1,64}")) {
+			return null;
+		}
+		return candidate;
 	}
 	
 	static public boolean isLoggedin(HttpServletRequest request){
@@ -360,7 +398,8 @@ public class ServletUtil {
 			if (user == null)
 				return false;
 		} catch (Exception e) {
-			e.printStackTrace();
+			// Do not expose internal stack traces to clients/log aggregation.
+			Log4AltoroJ.getInstance().logError("Error while checking login status.");
 			return false;
 		}
 		
