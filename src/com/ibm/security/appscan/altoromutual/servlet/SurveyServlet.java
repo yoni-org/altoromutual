@@ -25,6 +25,8 @@ import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
+import com.ibm.security.appscan.altoromutual.util.ServletUtil;
+
 /**
  * Servlet implementation class SurveyServlet
  * @author Alexei
@@ -44,12 +46,25 @@ public class SurveyServlet extends HttpServlet {
 	 */
 	protected void doGet(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
 		String step = (request.getParameter("step"));
+		// Only allow known survey steps to be stored in the session to avoid trusting
+		// arbitrary user-controlled input across the trust boundary (request -> session).
+		final String[] allowedSteps = {"", "a", "b", "c", "d", "email", "done"};
+		boolean stepAllowed = false;
+		if (step == null) {
+			step = "";
+		}
+		for (String s : allowedSteps) {
+			if (s.equals(step)) {
+				stepAllowed = true;
+				break;
+			}
+		}
+		if (!stepAllowed) {
+			step = "";
+		}
 		
 		String content = null;
 		String previousStep = null;
-
-		if (step == null)
-			step = "";
 		
 		if (step.equals("a")){
 			content = "<h1>Question 1</h1>"+
@@ -77,8 +92,9 @@ public class SurveyServlet extends HttpServlet {
 			previousStep="d";
 		}
 		else if (step.equals("done")){
+			String txtEmail = ServletUtil.sanitizeWeb(request.getParameter("txtEmail"));
 			content = "<h1>Thanks</h1>"+
-			"<div width=\"99%\"><p>Thanks for your entry.  We will contact you shortly at:<br /><br /> <b>" + request.getParameter("txtEmail") + "</b></p></div>";
+			"<div width=\"99%\"><p>Thanks for your entry.  We will contact you shortly at:<br /><br /> <b>" + txtEmail + "</b></p></div>";
 			previousStep="email";
 		}
 		else {
@@ -95,7 +111,17 @@ public class SurveyServlet extends HttpServlet {
 			content = "<h1>Request Out of Order</h1>"+
 			"<div width=\"99%\"><p>It appears that you attempted to skip or repeat some areas of this survey.  Please <a href=\"survey_questions.jsp\">return to the start page</a> to begin again.</p></div>";
 		} else {		
-			request.getSession().setAttribute("surveyStep", step);
+			// Persist only allow-listed workflow state in session.
+			// Use a single canonical String instance from the allow-list to fully break
+			// taint from the request parameter (avoid storing user-controlled object).
+			String canonicalStep = "";
+			for (String s : allowedSteps) {
+				if (s.equals(step)) {
+					canonicalStep = s;
+					break;
+				}
+			}
+			request.getSession().setAttribute("surveyStep", canonicalStep);
 		}
 		response.setContentType("text/html");
 		response.getWriter().write(content);

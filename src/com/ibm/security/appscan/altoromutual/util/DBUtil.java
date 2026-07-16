@@ -20,6 +20,7 @@ package com.ibm.security.appscan.altoromutual.util;
 
 import java.sql.Connection;
 import java.sql.DriverManager;
+import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
@@ -77,8 +78,10 @@ public class DBUtil {
 				Context environmentContext = (Context) initialContext.lookup("java:comp/env");
 				dataSource = (DataSource)environmentContext.lookup(dataSourceName.trim());
 			} catch (Exception e) {
-				e.printStackTrace();
-				Log4AltoroJ.getInstance().logError(e.getMessage());		
+				// Avoid leaking internal stack traces to logs/stdout; log a generic message and
+				// keep the exception details only in the application log (if configured).
+				Log4AltoroJ.getInstance().logError("Failed to initialize configured DataSource");
+				Log4AltoroJ.getInstance().logError(e.toString());
 			}
 			
 		/* Initialize connection to the integrated Apache Derby DB*/	
@@ -90,8 +93,9 @@ public class DBUtil {
 				//load JDBC driver
 				Class.forName(DRIVER).newInstance();
 			} catch (Exception e) {
-				Log4AltoroJ.getInstance().logError(e.getMessage());
-				e.printStackTrace();
+				// Avoid leaking internal stack traces to logs/stdout
+				Log4AltoroJ.getInstance().logError("Failed to initialize embedded database driver");
+				Log4AltoroJ.getInstance().logError(e.toString());
 			}
 		}
 	}
@@ -214,14 +218,15 @@ public class DBUtil {
 			return false; 
 		
 		Connection connection = getConnection();
-		Statement statement = connection.createStatement();
-		
-		ResultSet resultSet =statement.executeQuery("SELECT COUNT(*)FROM PEOPLE WHERE USER_ID = '"+ user +"' AND PASSWORD='" + password + "'"); /* BAD - user input should always be sanitized */
+		String query = "SELECT COUNT(*) FROM PEOPLE WHERE USER_ID = ? AND PASSWORD = ?";
+		PreparedStatement preparedStatement = connection.prepareStatement(query);
+		preparedStatement.setString(1, user);
+		preparedStatement.setString(2, password);
+		ResultSet resultSet = preparedStatement.executeQuery();
 		
 		if (resultSet.next()){
-			
-				if (resultSet.getInt(1) > 0)
-					return true;
+			if (resultSet.getInt(1) > 0)
+				return true;
 		}
 		return false;
 	}
@@ -238,8 +243,10 @@ public class DBUtil {
 			return null; 
 		
 		Connection connection = getConnection();
-		Statement statement = connection.createStatement();
-		ResultSet resultSet =statement.executeQuery("SELECT FIRST_NAME,LAST_NAME,ROLE FROM PEOPLE WHERE USER_ID = '"+ username +"' "); /* BAD - user input should always be sanitized */
+		PreparedStatement statement = connection.prepareStatement(
+				"SELECT FIRST_NAME,LAST_NAME,ROLE FROM PEOPLE WHERE USER_ID = ?");
+		statement.setString(1, username);
+		ResultSet resultSet = statement.executeQuery();
 
 		String firstName = null;
 		String lastName = null;
@@ -272,8 +279,10 @@ public class DBUtil {
 			return null; 
 		
 		Connection connection = getConnection();
-		Statement statement = connection.createStatement();
-		ResultSet resultSet =statement.executeQuery("SELECT ACCOUNT_ID, ACCOUNT_NAME, BALANCE FROM ACCOUNTS WHERE USERID = '"+ username +"' "); /* BAD - user input should always be sanitized */
+		PreparedStatement statement = connection.prepareStatement(
+				"SELECT ACCOUNT_ID, ACCOUNT_NAME, BALANCE FROM ACCOUNTS WHERE USERID = ?");
+		statement.setString(1, username);
+		ResultSet resultSet = statement.executeQuery();
 
 		ArrayList<Account> accounts = new ArrayList<Account>(3);
 		while (resultSet.next()){
@@ -375,32 +384,46 @@ public class DBUtil {
 			Connection connection = getConnection();
 
 			
-			Statement statement = connection.createStatement();
-			
-			if (rowCount > 0)
-				statement.setMaxRows(rowCount);
-
 			StringBuffer acctIds = new StringBuffer();
 			acctIds.append("ACCOUNTID = " + accounts[0].getAccountId());
 			for (int i=1; i<accounts.length; i++){
 				acctIds.append(" OR ACCOUNTID = "+accounts[i].getAccountId());	
 			}
 			
-			String dateString = null;
+			StringBuilder query = new StringBuilder("SELECT * FROM TRANSACTIONS WHERE (");
+			query.append(acctIds.toString()).append(") ");
 			
-			if (startDate != null && startDate.length()>0 && endDate != null && endDate.length()>0){
-				dateString = "DATE BETWEEN '" + startDate + " 00:00:00' AND '" + endDate + " 23:59:59'";
-			} else if (startDate != null && startDate.length()>0){
-				dateString = "DATE > '" + startDate +" 00:00:00'";
-			} else if (endDate != null && endDate.length()>0){
-				dateString = "DATE < '" + endDate + " 23:59:59'";
+			boolean hasStart = startDate != null && startDate.length() > 0;
+			boolean hasEnd = endDate != null && endDate.length() > 0;
+			
+			if (hasStart && hasEnd){
+				query.append("AND (DATE BETWEEN ? AND ?) ");
+			} else if (hasStart){
+				query.append("AND (DATE > ?) ");
+			} else if (hasEnd){
+				query.append("AND (DATE < ?) ");
 			}
 			
-			String query = "SELECT * FROM TRANSACTIONS WHERE (" + acctIds.toString() + ") " + ((dateString==null)?"": "AND (" + dateString + ") ") + "ORDER BY DATE DESC" ;
+			query.append("ORDER BY DATE DESC");
+			
+			PreparedStatement preparedStatement = connection.prepareStatement(query.toString());
+			if (rowCount > 0)
+				preparedStatement.setMaxRows(rowCount);
+			
+			int paramIndex = 1;
+			if (hasStart && hasEnd){
+				preparedStatement.setString(paramIndex++, startDate + " 00:00:00");
+				preparedStatement.setString(paramIndex++, endDate + " 23:59:59");
+			} else if (hasStart){
+				preparedStatement.setString(paramIndex++, startDate + " 00:00:00");
+			} else if (hasEnd){
+				preparedStatement.setString(paramIndex++, endDate + " 23:59:59");
+			}
+			
 			ResultSet resultSet = null;
 			
 			try {
-				resultSet = statement.executeQuery(query);
+				resultSet = preparedStatement.executeQuery();
 			} catch (SQLException e){
 				int errorCode = e.getErrorCode();
 				if (errorCode == 30000)
@@ -439,7 +462,10 @@ public class DBUtil {
 			
 			return users.toArray(new String[users.size()]);
 		} catch (SQLException e){
-			e.printStackTrace();
+			// Avoid leaking stack traces to stdout; log a generic message and keep details
+			// in the application log.
+			Log4AltoroJ.getInstance().logError("Error retrieving bank usernames");
+			Log4AltoroJ.getInstance().logError(e.toString());
 			return new String[0];
 		}
 	}
@@ -467,8 +493,11 @@ public class DBUtil {
 	public static String addAccount(String username, String acctType) {
 		try {
 			Connection connection = getConnection();
-			Statement statement = connection.createStatement();
-			statement.execute("INSERT INTO ACCOUNTS (USERID,ACCOUNT_NAME,BALANCE) VALUES ('"+username+"','"+acctType+"', 0)");
+			String sql = "INSERT INTO ACCOUNTS (USERID, ACCOUNT_NAME, BALANCE) VALUES (?, ?, 0)";
+			PreparedStatement statement = connection.prepareStatement(sql);
+			statement.setString(1, username);
+			statement.setString(2, acctType);
+			statement.execute();
 			return null;
 		} catch (SQLException e){
 			return e.toString();
@@ -490,8 +519,13 @@ public class DBUtil {
 	public static String addUser(String username, String password, String firstname, String lastname) {
 		try {
 			Connection connection = getConnection();
-			Statement statement = connection.createStatement();
-			statement.execute("INSERT INTO PEOPLE (USER_ID,PASSWORD,FIRST_NAME,LAST_NAME,ROLE) VALUES ('"+username+"','"+password+"', '"+firstname+"', '"+lastname+"','user')");
+			String sql = "INSERT INTO PEOPLE (USER_ID,PASSWORD,FIRST_NAME,LAST_NAME,ROLE) VALUES (?, ?, ?, ?, 'user')";
+			java.sql.PreparedStatement statement = connection.prepareStatement(sql);
+			statement.setString(1, username);
+			statement.setString(2, password);
+			statement.setString(3, firstname);
+			statement.setString(4, lastname);
+			statement.execute();
 			return null;
 		} catch (SQLException e){
 			return e.toString();
@@ -502,8 +536,11 @@ public class DBUtil {
 	public static String changePassword(String username, String password) {
 		try {
 			Connection connection = getConnection();
-			Statement statement = connection.createStatement();
-			statement.execute("UPDATE PEOPLE SET PASSWORD = '"+ password +"' WHERE USER_ID = '"+username+"'");
+			String sql = "UPDATE PEOPLE SET PASSWORD = ? WHERE USER_ID = ?";
+			PreparedStatement preparedStatement = connection.prepareStatement(sql);
+			preparedStatement.setString(1, password);
+			preparedStatement.setString(2, username);
+			preparedStatement.execute();
 			return null;
 		} catch (SQLException e){
 			return e.toString();
@@ -515,8 +552,14 @@ public class DBUtil {
 	public static long storeFeedback(String name, String email, String subject, String comments) {
 		try{ 
 			Connection connection = getConnection();
-			Statement statement = connection.createStatement();
-			statement.execute("INSERT INTO FEEDBACK (NAME,EMAIL,SUBJECT,COMMENTS) VALUES ('"+name+"', '"+email+"', '"+subject+"', '"+comments+"')", Statement.RETURN_GENERATED_KEYS);
+			PreparedStatement statement = connection.prepareStatement(
+					"INSERT INTO FEEDBACK (NAME,EMAIL,SUBJECT,COMMENTS) VALUES (?, ?, ?, ?)",
+					Statement.RETURN_GENERATED_KEYS);
+			statement.setString(1, name);
+			statement.setString(2, email);
+			statement.setString(3, subject);
+			statement.setString(4, comments);
+			statement.execute();
 			ResultSet rs= statement.getGeneratedKeys();
 			long id = -1;
 			if (rs.next()){

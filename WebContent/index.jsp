@@ -32,10 +32,38 @@ IBM AltoroJ
     <td valign="top" colspan="3" class="bb">
 		<%		
 		java.lang.String content = request.getParameter("content");
-		if (content == null)
+		if (content == null) {
 			content = "default.htm";
-		else
-			content = request.getParameter("content");
+		} else {
+			// Prevent command/path injection by only allowing known static content files.
+			// This value is later used to build an OS command (advancedStaticPageProcessing)
+			// or as a jsp:include path.
+			java.util.Set<String> safeContents = new java.util.HashSet<String>();
+			safeContents.add("default.htm");
+			safeContents.add("index.htm");
+			safeContents.add("about.htm");
+			safeContents.add("privacy.htm");
+			safeContents.add("security.htm");
+			safeContents.add("personal.htm");
+			safeContents.add("business.htm");
+			safeContents.add("inside.htm");
+			// Allow nested static paths referenced by the site (e.g., press releases under pr/)
+			safeContents.add("inside_about.htm");
+			safeContents.add("inside_contact.htm");
+			safeContents.add("inside_jobs.htm");
+			safeContents.add("pr/20061109.htm");
+			safeContents.add("pr/20061005.htm");
+			safeContents.add("pr/20060928.htm");
+			safeContents.add("pr/20060921.htm");
+			safeContents.add("pr/20060817.htm");
+			safeContents.add("pr/20060720.htm");
+			safeContents.add("pr/20060518.htm");
+			safeContents.add("pr/20060413.htm");
+
+			if (!safeContents.contains(content)) {
+				throw new IllegalArgumentException("Unauthorized content: " + content);
+			}
+		}
 		
 		if (ServletUtil.isAppPropertyTrue("advancedStaticPageProcessing")){
 			String path  = request.getSession().getServletContext().getRealPath("/static");
@@ -90,7 +118,11 @@ IBM AltoroJ
 				%>
 				<%=text %>
 			<%  } catch (Exception e) { %>
-				<p>Failed due to <%= ServletUtil.sanitzieHtmlWithRegex(e.getLocalizedMessage()) %></p>
+				<%-- Avoid leaking internal exception details to users (CWE-209). Log server-side instead. --%>
+				<%
+					getServletContext().log("Error rendering static content", e);
+				%>
+				<p>Failed to load content.</p>
 	 		<% } %>
 		<% 
 		} else {
@@ -100,7 +132,11 @@ IBM AltoroJ
 		<%  try { %>
 			<jsp:include page="<%= content %>"/>
 		<%  } catch (Exception e) { %>
-			<p>Failed due to <%= ServletUtil.sanitzieHtmlWithRegex(e.getLocalizedMessage()) %></p>
+			<%-- Avoid leaking internal exception details to users (CWE-209). Log server-side instead. --%>
+			<%
+				getServletContext().log("Error including static content: " + content, e);
+			%>
+			<p>Failed to load content.</p>
  		<% } 
 		}%>
     </td>

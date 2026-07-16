@@ -59,22 +59,27 @@ public class AdminFilter implements Filter {
 		if (req instanceof HttpServletRequest){
 			//someone logged in through admin-only section of the site
 			HttpServletRequest request = (HttpServletRequest)req;
-			Object admObj = request.getSession().getAttribute(ServletUtil.SESSION_ATTR_ADMIN_KEY);
-						
 			Object user = request.getSession().getAttribute(ServletUtil.SESSION_ATTR_USER);
-				
-			if ((user != null && ((User)user).getRole() == Role.Admin) 
-						|| (admObj != null && admObj instanceof String && ((String)admObj).equals(ServletUtil.SESSION_ATTR_ADMIN_VALUE))){
+
+			// Allow access to the admin login flow without requiring an admin session.
+			if (request.getRequestURL().toString().endsWith("/admin/login.jsp")
+					|| request.getRequestURL().toString().endsWith("/admin/doAdminLogin")) {
 				chain.doFilter(req, resp);
 				return;
-			} else if (request.getRequestURL().toString().endsWith("/admin/login.jsp") || request.getRequestURL().toString().endsWith("/admin/doAdminLogin")){
+			}
+
+			// Enforce admin authorization using a server-side session flag set only by AdminLoginServlet.
+			// This breaks the trust boundary on a potentially user-controlled User role value.
+			Object adminFlag = request.getSession().getAttribute(ServletUtil.SESSION_ATTR_ADMIN_KEY);
+			boolean isAdminSession = ServletUtil.SESSION_ATTR_ADMIN_VALUE.equals(adminFlag);
+			if (isAdminSession) {
 				chain.doFilter(req, resp);
 				return;
-			} else if (user == null || !(user instanceof User)){
-				((HttpServletResponse)resp).sendRedirect(request.getContextPath()+"/login.jsp");
+			} else if (user == null || !(user instanceof User)) {
+				((HttpServletResponse) resp).sendRedirect(request.getContextPath() + "/login.jsp");
 				return;
 			} else {
-				((HttpServletResponse)resp).sendRedirect(request.getContextPath()+"/bank/main.jsp");
+				((HttpServletResponse) resp).sendRedirect(request.getContextPath() + "/bank/main.jsp");
 				return;
 			}
 		}

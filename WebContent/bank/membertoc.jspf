@@ -41,7 +41,18 @@ response.setHeader("Pragma","no-cache");
             <li><a id="MenuHyperLink4" href="<%=(specialLink != null && specialLink.length()>0)? specialLink : (request.getContextPath()+"/bank/queryxpath.jsp")%>">Search News Articles</a></li>
             <li><a id="MenuHyperLink5" href="<%=request.getContextPath()%>/bank/customize.jsp">Customize Site Language</a></li>
         </ul>
-		<%if (user.getRole() == User.Role.Admin){ %>
+		<%
+			// Authorization check: do not rely solely on a potentially-forged client session value.
+			// Require both a valid server-side User object AND that this request is inside /admin.
+			// Actual enforcement of admin authorization is handled by AdminFilter for /admin/*.
+			String uri = request.getRequestURI();
+			boolean isAdminRequest = (uri != null && uri.startsWith(request.getContextPath() + "/admin/"));
+			// Trust boundary fix: do not infer admin privileges from the User object in session.
+			// AdminFilter sets a dedicated session flag only after successful admin login.
+			Object adminFlag = request.getSession().getAttribute(ServletUtil.SESSION_ATTR_ADMIN_KEY);
+			boolean isAdminSession = ServletUtil.SESSION_ATTR_ADMIN_VALUE.equals(adminFlag);
+			if (isAdminRequest && isAdminSession) {
+		%>
 		<span id="_ctl0__ctl0_Content_Administration">
 			<br style="line-height: 10px;"/>
 			<b>ADMINISTRATION</b>
@@ -52,6 +63,6 @@ response.setHeader("Pragma","no-cache");
 			<% } %>
 			</ul>
 		</span>
-		<%} %>
+		<% } %>
     </td>
 <!-- MEMBER TOC END -->
