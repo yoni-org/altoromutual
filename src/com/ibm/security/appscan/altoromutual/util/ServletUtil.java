@@ -338,16 +338,36 @@ public class ServletUtil {
 	}
 
 	public static Cookie establishSession(String username, HttpSession session){
+		if (username == null) {
+			Log4AltoroJ.getInstance().logError("Failed to establish session: username is null");
+			return null;
+		}
+		username = username.trim();
+		if (username.isEmpty()) {
+			Log4AltoroJ.getInstance().logError("Failed to establish session: username is empty");
+			return null;
+		}
 		try{
 			User user = DBUtil.getUserInfo(username);
+			if (user == null) {
+				Log4AltoroJ.getInstance().logError("Failed to establish session: no user found for username '" + username + "'");
+				return null;
+			}
+			// Store a minimal, trusted representation of the user in the session to avoid
+			// placing a mutable object directly across the trust boundary.
+			User sessionUser = new User(user.getUsername(), user.getFirstName(), user.getLastName());
 			Account[] accounts = user.getAccounts();
 		    String accountStringList = Account.toBase64List(accounts);
 		    Cookie accountCookie = new Cookie(ServletUtil.ALTORO_COOKIE, accountStringList);
-			session.setAttribute(ServletUtil.SESSION_ATTR_USER, user);
+		    // Ensure cookie cannot be accessed via client-side scripts and is scoped securely
+		    accountCookie.setHttpOnly(true);
+		    accountCookie.setSecure(true);
+		    accountCookie.setPath("/");
+		    session.setAttribute(ServletUtil.SESSION_ATTR_USER, sessionUser);
 		    return accountCookie;
 		}
 		catch(SQLException e){
-			e.printStackTrace();
+			Log4AltoroJ.getInstance().logError("Failed to establish session for user '" + username + "': " + e.getMessage());
 			return null;
 		}
 	}
@@ -360,7 +380,7 @@ public class ServletUtil {
 			if (user == null)
 				return false;
 		} catch (Exception e) {
-			e.printStackTrace();
+			Log4AltoroJ.getInstance().logError("Error checking login status: " + e.getMessage());
 			return false;
 		}
 		
@@ -397,11 +417,10 @@ public class ServletUtil {
 			swaggerWriter.write(swaggerProps.toString());
 			swaggerWriter.close();
 		} catch (Exception e) {
-			Log4AltoroJ.getInstance().logError("Can't automatically initialize Swagger proerties.\n "
-												+ "Please set \"basePath\" property in /WebContent/swagger/properties.json file manually to match your context path with /api suffix\n"
-												+ "For example: /AltoroJ/api if AltoroJ index page is at http://appscanvm/AltoroJ/index.html /n"
+			Log4AltoroJ.getInstance().logError("Can't automatically initialize Swagger properties.\n "
+												+ "Please set \"basePath\" property in /WebContent/swagger/properties.json file manually to match your context path with /api suffix.\n"
+												+ "For example: /AltoroJ/api if AltoroJ index page is at http://appscanvm/AltoroJ/index.html.\n"
 												+ "Error message: " + e.getMessage());
-//			e.printStackTrace();
 		}
 		
 		//parse swagger properties

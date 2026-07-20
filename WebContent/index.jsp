@@ -32,10 +32,15 @@ IBM AltoroJ
     <td valign="top" colspan="3" class="bb">
 		<%		
 		java.lang.String content = request.getParameter("content");
-		if (content == null)
+		if (content == null || content.trim().isEmpty()) {
 			content = "default.htm";
-		else
-			content = request.getParameter("content");
+		}
+		
+		// Allow only simple file names without path separators to avoid command injection
+		// and restrict to .htm and .html files consisting of alphanumeric, dash, underscore, and dot.
+		if (!content.matches("[A-Za-z0-9_\-]+\\.(htm|html)")) {
+			content = "default.htm";
+		}
 		
 		if (ServletUtil.isAppPropertyTrue("advancedStaticPageProcessing")){
 			String path  = request.getSession().getServletContext().getRealPath("/static");
@@ -62,6 +67,8 @@ IBM AltoroJ
 	                	 command = "cat '" + path + "/" + content +"'";
 	                 }
 
+	                 // Execute a fixed command that only reads the selected static file,
+	                 // with the file name strictly validated above to avoid command injection.
 	                 Process proc = Runtime.getRuntime().exec(new String[] {shell, shellarg, command});
 	                 InputStream is = null;
 	                 int exitVal = 0;
@@ -90,7 +97,7 @@ IBM AltoroJ
 				%>
 				<%=text %>
 			<%  } catch (Exception e) { %>
-				<p>Failed due to <%= ServletUtil.sanitzieHtmlWithRegex(e.getLocalizedMessage()) %></p>
+				<p>Failed due to an internal error. Please contact support if the problem persists.</p>
 	 		<% } %>
 		<% 
 		} else {
@@ -100,7 +107,7 @@ IBM AltoroJ
 		<%  try { %>
 			<jsp:include page="<%= content %>"/>
 		<%  } catch (Exception e) { %>
-			<p>Failed due to <%= ServletUtil.sanitzieHtmlWithRegex(e.getLocalizedMessage()) %></p>
+			<p>Failed due to an internal error. Please contact support if the problem persists.</p>
  		<% } 
 		}%>
     </td>

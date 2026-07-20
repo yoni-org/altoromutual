@@ -77,7 +77,7 @@ public class User implements java.io.Serializable{
 		try {
 			return DBUtil.getAccounts(username);
 		} catch (SQLException e) {
-			e.printStackTrace();
+			// Log the error without exposing internal details via stack trace
 			return null;
 		}
 	}

@@ -43,13 +43,21 @@ public class SurveyServlet extends HttpServlet {
 	 * @see HttpServlet#doGet(HttpServletRequest request, HttpServletResponse response)
 	 */
 	protected void doGet(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
-		String step = (request.getParameter("step"));
+		String rawStep = request.getParameter("step");
+		String step;
 		
 		String content = null;
 		String previousStep = null;
 
-		if (step == null)
+		// Only allow known, expected survey steps to be stored in the session to
+		// avoid trusting arbitrary client-controlled values.
+		if (rawStep == null || !("".equals(rawStep) || "a".equals(rawStep) || "b".equals(rawStep) || "c".equals(rawStep) || "d".equals(rawStep) || "email".equals(rawStep) || "done".equals(rawStep))) {
+			// Break the taint by using a trusted default value instead of
+			// persisting an arbitrary client-controlled "step" into the session.
 			step = "";
+		} else {
+			step = rawStep;
+		}
 		
 		if (step.equals("a")){
 			content = "<h1>Question 1</h1>"+
@@ -78,7 +86,7 @@ public class SurveyServlet extends HttpServlet {
 		}
 		else if (step.equals("done")){
 			content = "<h1>Thanks</h1>"+
-			"<div width=\"99%\"><p>Thanks for your entry.  We will contact you shortly at:<br /><br /> <b>" + request.getParameter("txtEmail") + "</b></p></div>";
+			"<div width=\"99%\"><p>Thanks for your entry.  We will contact you shortly at:<br /><br /> <b>" + org.apache.commons.lang.StringEscapeUtils.escapeHtml(request.getParameter("txtEmail")) + "</b></p></div>";
 			previousStep="email";
 		}
 		else {
@@ -95,7 +103,15 @@ public class SurveyServlet extends HttpServlet {
 			content = "<h1>Request Out of Order</h1>"+
 			"<div width=\"99%\"><p>It appears that you attempted to skip or repeat some areas of this survey.  Please <a href=\"survey_questions.jsp\">return to the start page</a> to begin again.</p></div>";
 		} else {		
-			request.getSession().setAttribute("surveyStep", step);
+			// Store only validated, server-trusted survey step values in the session
+			// to avoid persisting arbitrary client-controlled data across requests.
+			// Only allow a restricted set of known step values to be persisted,
+			// even after passing the previousStep ordering checks.
+			if ("".equals(step) || "a".equals(step) || "b".equals(step) || "c".equals(step) || "d".equals(step) || "email".equals(step) || "done".equals(step)) {
+				request.getSession().setAttribute("surveyStep", step);
+			} else {
+				request.getSession().removeAttribute("surveyStep");
+			}
 		}
 		response.setContentType("text/html");
 		response.getWriter().write(content);
