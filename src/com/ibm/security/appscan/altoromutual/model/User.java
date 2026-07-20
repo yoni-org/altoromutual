@@ -77,7 +77,8 @@ public class User implements java.io.Serializable{
 		try {
 			return DBUtil.getAccounts(username);
 		} catch (SQLException e) {
-			e.printStackTrace();
+			// Log and hide internal SQL details from the user
+			System.err.println("Unable to retrieve accounts for user: " + username);
 			return null;
 		}
 	}

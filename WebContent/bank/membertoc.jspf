@@ -41,7 +41,7 @@ response.setHeader("Pragma","no-cache");
             <li><a id="MenuHyperLink4" href="<%=(specialLink != null && specialLink.length()>0)? specialLink : (request.getContextPath()+"/bank/queryxpath.jsp")%>">Search News Articles</a></li>
             <li><a id="MenuHyperLink5" href="<%=request.getContextPath()%>/bank/customize.jsp">Customize Site Language</a></li>
         </ul>
-		<%if (user.getRole() == User.Role.Admin){ %>
+		<%if (Boolean.TRUE.equals(request.getSession().getAttribute("isAdmin"))){ %>
 		<span id="_ctl0__ctl0_Content_Administration">
 			<br style="line-height: 10px;"/>
 			<b>ADMINISTRATION</b>

@@ -62,9 +62,16 @@ public class AdminFilter implements Filter {
 			Object admObj = request.getSession().getAttribute(ServletUtil.SESSION_ATTR_ADMIN_KEY);
 						
 			Object user = request.getSession().getAttribute(ServletUtil.SESSION_ATTR_USER);
-				
-			if ((user != null && ((User)user).getRole() == Role.Admin) 
-						|| (admObj != null && admObj instanceof String && ((String)admObj).equals(ServletUtil.SESSION_ATTR_ADMIN_VALUE))){
+
+			User authenticatedUser = null;
+			if (user instanceof User) {
+				authenticatedUser = (User) user;
+			}
+			
+			// Only allow access if the authenticated user has an administrator role.
+			// This strict equality check ensures we do not grant elevated privileges
+			// based on any untrusted data or partial matches to the role name.
+			if (authenticatedUser != null && Role.Admin.equals(authenticatedUser.getRole())){
 				chain.doFilter(req, resp);
 				return;
 			} else if (request.getRequestURL().toString().endsWith("/admin/login.jsp") || request.getRequestURL().toString().endsWith("/admin/doAdminLogin")){

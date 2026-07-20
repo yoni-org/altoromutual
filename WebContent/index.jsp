@@ -32,10 +32,24 @@ IBM AltoroJ
     <td valign="top" colspan="3" class="bb">
 		<%		
 		java.lang.String content = request.getParameter("content");
-		if (content == null)
+		// Normalize and strictly validate the requested content to a safe, fixed set of filenames
+		if (content == null || content.isEmpty()) {
 			content = "default.htm";
-		else
-			content = request.getParameter("content");
+		} else {
+			// Only allow simple file names without path separators to prevent command injection and trust boundary violations
+			// Enforce a strict allow-list of safe file names that can be served
+			String[] allowedFiles = {"default.htm", "about.htm", "contact.htm"};
+			boolean allowed = false;
+			for (String f : allowedFiles) {
+				if (f.equals(content)) {
+					allowed = true;
+					break;
+				}
+			}
+			if (!allowed) {
+				content = "default.htm";
+			}
+		}
 		
 		if (ServletUtil.isAppPropertyTrue("advancedStaticPageProcessing")){
 			String path  = request.getSession().getServletContext().getRealPath("/static");
@@ -90,7 +104,7 @@ IBM AltoroJ
 				%>
 				<%=text %>
 			<%  } catch (Exception e) { %>
-				<p>Failed due to <%= ServletUtil.sanitzieHtmlWithRegex(e.getLocalizedMessage()) %></p>
+				<p>Failed due to an internal error. Please contact support if the problem persists.</p>
 	 		<% } %>
 		<% 
 		} else {
@@ -100,7 +114,7 @@ IBM AltoroJ
 		<%  try { %>
 			<jsp:include page="<%= content %>"/>
 		<%  } catch (Exception e) { %>
-			<p>Failed due to <%= ServletUtil.sanitzieHtmlWithRegex(e.getLocalizedMessage()) %></p>
+			<p>Failed due to an internal error. Please contact support if the problem persists.</p>
  		<% } 
 		}%>
     </td>
