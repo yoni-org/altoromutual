@@ -63,17 +63,28 @@ public class AdminFilter implements Filter {
 						
 			Object user = request.getSession().getAttribute(ServletUtil.SESSION_ATTR_USER);
 				
-			if ((user != null && ((User)user).getRole() == Role.Admin) 
-						|| (admObj != null && admObj instanceof String && ((String)admObj).equals(ServletUtil.SESSION_ATTR_ADMIN_VALUE))){
+			// Enforce that only authenticated users with the Admin role can access admin resources.
+			if (user instanceof User) {
+				User sessionUser = (User) user;
+				Role role = sessionUser.getRole();
+				if (role != null && Role.Admin.equals(role)) {
+					chain.doFilter(req, resp);
+					return;
+				}
+			} 
+			
+			// Allow access to the admin login page and handler without an existing admin session.
+			if (request.getRequestURL().toString().endsWith("/admin/login.jsp") || request.getRequestURL().toString().endsWith("/admin/doAdminLogin")) {
 				chain.doFilter(req, resp);
 				return;
-			} else if (request.getRequestURL().toString().endsWith("/admin/login.jsp") || request.getRequestURL().toString().endsWith("/admin/doAdminLogin")){
-				chain.doFilter(req, resp);
-				return;
-			} else if (user == null || !(user instanceof User)){
+			}
+			
+			if (user == null || !(user instanceof User)) {
+				// Not logged in as any user; redirect to standard login.
 				((HttpServletResponse)resp).sendRedirect(request.getContextPath()+"/login.jsp");
 				return;
 			} else {
+				// Logged in but not an admin; redirect to main banking page.
 				((HttpServletResponse)resp).sendRedirect(request.getContextPath()+"/bank/main.jsp");
 				return;
 			}

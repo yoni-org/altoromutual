@@ -33,9 +33,9 @@ IBM AltoroJ
 		
 		<p><% 
 		if (exception != null) {
-			String message = StringEscapeUtils.escapeHtml4(exception.getMessage());
-			out.println(message);
+			// Do not expose internal error details to the user; log the exception server-side instead.
 			System.out.println(exception.getMessage());
+			out.println("An unexpected error has occurred. Please try again later.");
 		} else {
 			out.println("Page could not be found.");
 		}

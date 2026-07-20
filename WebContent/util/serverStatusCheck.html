@@ -38,14 +38,34 @@ function StateChangeForJSON()
 {
 	if(xmlHttp.readyState == 4 && xmlHttp.status == 200)
 	{
-		var jsonObj = eval('('+ xmlHttp.responseText + ')');
+		var jsonObj;
+		try {
+			jsonObj = JSON.parse(xmlHttp.responseText);
+		} catch (e) {
+			// If the response is not valid JSON, do not attempt to execute it
+			return;
+		}
 		var jsonFetchHostStatus = jsonObj["HostStatus"];
 		var jsonFetchHostName=jsonObj["HostName"];
-		//get JSON values and output
+
+		// Encode text to avoid injecting HTML into the DOM
+		function encodeForText(text) {
+			if (text === null || text === undefined) {
+				return '';
+			}
+			return text.toString()
+				.replace(/&/g, '&amp;')
+				.replace(/</g, '&lt;')
+				.replace(/>/g, '&gt;')
+				.replace(/"/g, '&quot;')
+				.replace(/'/g, '&#39;');
+		}
+
+		//get JSON values and output using textContent to avoid HTML interpretation
 		x=document.getElementById('FetchHostName');
-		x.innerHTML=jsonFetchHostName;
+		x.textContent = encodeForText(jsonFetchHostName);
 		x=document.getElementById('FetchHostStatus');
-		x.innerHTML=jsonFetchHostStatus;
+		x.textContent = encodeForText(jsonFetchHostStatus);
 	}
 	else if(xmlHttp.readyState == 4 && xmlHttp.status == 500)
 	{
