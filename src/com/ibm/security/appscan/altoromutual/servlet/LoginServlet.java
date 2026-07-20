@@ -92,12 +92,19 @@ public class LoginServlet extends HttpServlet {
 		//Handle the cookie using ServletUtil.establishSession(String)
 		try{
 			Cookie accountCookie = ServletUtil.establishSession(username,session);
-			response.addCookie(accountCookie);
+			if (accountCookie != null) {
+				// Protect against client-side script access to the session cookie
+				accountCookie.setHttpOnly(true);
+				// Only send cookie over HTTPS when the request is secure
+				accountCookie.setSecure(request.isSecure());
+				response.addCookie(accountCookie);
+			}
 			response.sendRedirect(request.getContextPath()+"/bank/main.jsp");
 			}
-		catch (Exception ex){
-			ex.printStackTrace();
-			response.sendError(500);
+		catch (Exception ex){ 
+			// Do not expose stack traces / internal details to clients.
+			Log4AltoroJ.getInstance().logError("Failed to establish session");
+			response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
 		}
 			
 		

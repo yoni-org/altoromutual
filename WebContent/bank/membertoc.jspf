@@ -27,7 +27,12 @@ response.setHeader("Pragma","no-cache");
 %>
 
 <%@page import="com.ibm.security.appscan.altoromutual.model.User"%><table cellspacing="0" width="100%">
-<% User user = (com.ibm.security.appscan.altoromutual.model.User)request.getSession().getAttribute("user"); %>
+<%
+// Pull the authenticated principal from the standard session attribute and avoid trusting
+// a potentially user-controlled "user" object for authorization decisions.
+Object sessionUserObj = request.getSession().getAttribute(ServletUtil.SESSION_ATTR_USER);
+User user = (sessionUserObj instanceof User) ? (User) sessionUserObj : null;
+%>
 
     <td valign="top" class="cc br bb">
         <br style="line-height: 10px;"/>
@@ -41,7 +46,10 @@ response.setHeader("Pragma","no-cache");
             <li><a id="MenuHyperLink4" href="<%=(specialLink != null && specialLink.length()>0)? specialLink : (request.getContextPath()+"/bank/queryxpath.jsp")%>">Search News Articles</a></li>
             <li><a id="MenuHyperLink5" href="<%=request.getContextPath()%>/bank/customize.jsp">Customize Site Language</a></li>
         </ul>
-		<%if (user.getRole() == User.Role.Admin){ %>
+		<%
+		// Authorization check: only show admin navigation when the authenticated session user is an Admin.
+		// Defensive coding: null-safe role check to avoid relying on potentially spoofed objects.
+		if (user != null && User.Role.Admin.equals(user.getRole())){ %>
 		<span id="_ctl0__ctl0_Content_Administration">
 			<br style="line-height: 10px;"/>
 			<b>ADMINISTRATION</b>

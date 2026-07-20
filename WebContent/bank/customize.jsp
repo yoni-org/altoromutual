@@ -1,5 +1,6 @@
 <%@ page language="java" contentType="text/html; charset=ISO-8859-1"
     pageEncoding="ISO-8859-1"%>
+<%@ page import="org.owasp.encoder.Encode" %>
 
 <%
 /**
@@ -41,7 +42,26 @@ IBM AltoroJ
 		
 		<form method="post">
 		  <p>
-		  Current Language: <%=(request.getParameter("lang")==null)?"":request.getParameter("lang")%>
+		  <%-- Avoid reflected XSS by allow-listing and HTML-encoding untrusted request parameter output --%>
+		  <%
+			String langParam = request.getParameter("lang");
+			if (langParam == null) {
+				langParam = "";
+			}
+
+			// Only allow known language values; anything else is treated as empty.
+			String langSafe;
+			if ("international".equalsIgnoreCase(langParam)) {
+				langSafe = "international";
+			} else if ("english".equalsIgnoreCase(langParam)) {
+				langSafe = "english";
+			} else {
+				langSafe = "";
+			}
+
+			String langParamEncoded = Encode.forHtmlContent(langSafe);
+		  %>
+		  Current Language: <%= langParamEncoded %>
 		  </p>
 		
 		  <p>
