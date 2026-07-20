@@ -338,16 +338,58 @@ public class ServletUtil {
 	}
 
 	public static Cookie establishSession(String username, HttpSession session){
+		/*
+		 * Fix (CWE-501 Trust Boundary Violation): don't propagate a raw request parameter
+		 * across the trust boundary into the authenticated session. Ensure the username is
+		 * syntactically valid, resolve it to a real DB user, and store only the verified
+		 * identity returned from the database in the session.
+		 */
+		if (username == null)
+			return null;
+		username = username.trim();
+		if (username.isEmpty())
+			return null;
+
+		// Basic allow-list for usernames used by this app; reject anything unexpected.
+		// This also prevents surprising characters from being treated as an identity.
+		if (!username.matches("[A-Za-z0-9._@-]{1,64}"))
+			return null;
+
 		try{
-			User user = DBUtil.getUserInfo(username);
-			Account[] accounts = user.getAccounts();
+			User dbUser = DBUtil.getUserInfo(username);
+			if (dbUser == null || dbUser.getUsername() == null)
+				return null;
+
+			// Use the canonical username from the trusted DB record (not the request parameter).
+			String canonicalUsername = dbUser.getUsername().trim();
+			if (canonicalUsername.isEmpty())
+				return null;
+
+			/*
+			 * Store a session user built from trusted DB values.
+			 * Creating a new object ensures no untrusted value from the login request can
+			 * be retained in session state.
+			 */
+			User sessionUser = new User(canonicalUsername, dbUser.getFirstName(), dbUser.getLastName());
+			// Preserve authorization data from the trusted DB record
+			sessionUser.setRole(dbUser.getRole());
+
+			Account[] accounts = dbUser.getAccounts();
 		    String accountStringList = Account.toBase64List(accounts);
 		    Cookie accountCookie = new Cookie(ServletUtil.ALTORO_COOKIE, accountStringList);
-			session.setAttribute(ServletUtil.SESSION_ATTR_USER, user);
+			// Ensure session-related cookies are not readable by client-side scripts.
+			accountCookie.setHttpOnly(true);
+			/*
+			 * Do not explicitly disable the Secure flag here. The caller (e.g. LoginServlet)
+			 * sets it based on request.isSecure(). Setting it to false is flagged by SAST and
+			 * also risks overriding a secure-by-default configuration.
+			 */
+			session.setAttribute(ServletUtil.SESSION_ATTR_USER, sessionUser);
 		    return accountCookie;
 		}
 		catch(SQLException e){
-			e.printStackTrace();
+			// Avoid exposing internal stack traces to logs/clients; log a minimal message instead.
+			Log4AltoroJ.getInstance().logError("Failed to establish session due to a database error: " + e.getMessage());
 			return null;
 		}
 	}
@@ -360,7 +402,8 @@ public class ServletUtil {
 			if (user == null)
 				return false;
 		} catch (Exception e) {
-			e.printStackTrace();
+			// Avoid exposing internal stack traces (stdout can be routed to client-visible logs)
+			Log4AltoroJ.getInstance().logError("Failed login check due to an unexpected error: " + e.getMessage());
 			return false;
 		}
 		
@@ -397,11 +440,12 @@ public class ServletUtil {
 			swaggerWriter.write(swaggerProps.toString());
 			swaggerWriter.close();
 		} catch (Exception e) {
+			// Avoid exposing internal stack traces to stdout or client-visible logs.
+			// Log a minimal error message via the application logger.
 			Log4AltoroJ.getInstance().logError("Can't automatically initialize Swagger proerties.\n "
 												+ "Please set \"basePath\" property in /WebContent/swagger/properties.json file manually to match your context path with /api suffix\n"
 												+ "For example: /AltoroJ/api if AltoroJ index page is at http://appscanvm/AltoroJ/index.html /n"
 												+ "Error message: " + e.getMessage());
-//			e.printStackTrace();
 		}
 		
 		//parse swagger properties

@@ -43,7 +43,8 @@
   </filter-mapping>
   <filter-mapping>
     <filter-name>AdminFilter</filter-name>
-    <url-pattern>/adimn/*</url-pattern>
+    <!-- Protect the admin area; the previous pattern had a typo and left /admin/* unprotected. -->
+    <url-pattern>/admin/*</url-pattern>
     <dispatcher>FORWARD</dispatcher>
     <dispatcher>INCLUDE</dispatcher>
     <dispatcher>REQUEST</dispatcher>

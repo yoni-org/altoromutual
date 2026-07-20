@@ -59,24 +59,34 @@ public class AdminFilter implements Filter {
 		if (req instanceof HttpServletRequest){
 			//someone logged in through admin-only section of the site
 			HttpServletRequest request = (HttpServletRequest)req;
-			Object admObj = request.getSession().getAttribute(ServletUtil.SESSION_ATTR_ADMIN_KEY);
-						
 			Object user = request.getSession().getAttribute(ServletUtil.SESSION_ATTR_USER);
-				
-			if ((user != null && ((User)user).getRole() == Role.Admin) 
-						|| (admObj != null && admObj instanceof String && ((String)admObj).equals(ServletUtil.SESSION_ATTR_ADMIN_VALUE))){
+
+			// Only authenticated users with the Admin role may access admin resources.
+			// Evaluate the admin role once and gate access based on that value.
+			final boolean isAdmin = (user instanceof User) && Role.Admin.equals(((User) user).getRole());
+
+			if (isAdmin) {
 				chain.doFilter(req, resp);
-				return;
-			} else if (request.getRequestURL().toString().endsWith("/admin/login.jsp") || request.getRequestURL().toString().endsWith("/admin/doAdminLogin")){
-				chain.doFilter(req, resp);
-				return;
-			} else if (user == null || !(user instanceof User)){
-				((HttpServletResponse)resp).sendRedirect(request.getContextPath()+"/login.jsp");
-				return;
-			} else {
-				((HttpServletResponse)resp).sendRedirect(request.getContextPath()+"/bank/main.jsp");
 				return;
 			}
+
+			// Allow unauthenticated access only to the admin login endpoints.
+			final String requestUri = request.getRequestURI();
+			final boolean isAdminLoginEndpoint = requestUri != null
+					&& (requestUri.endsWith("/admin/login.jsp") || requestUri.endsWith("/admin/doAdminLogin"));
+
+			if (isAdminLoginEndpoint) {
+				chain.doFilter(req, resp);
+				return;
+			}
+
+			if (!(user instanceof User)){
+				((HttpServletResponse)resp).sendRedirect(request.getContextPath()+"/login.jsp");
+				return;
+			}
+
+			((HttpServletResponse)resp).sendRedirect(request.getContextPath()+"/bank/main.jsp");
+			return;
 		}
 	}
 

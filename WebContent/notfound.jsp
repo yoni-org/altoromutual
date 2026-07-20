@@ -33,9 +33,10 @@ IBM AltoroJ
 		
 		<p><% 
 		if (exception != null) {
-			String message = StringEscapeUtils.escapeHtml4(exception.getMessage());
-			out.println(message);
-			System.out.println(exception.getMessage());
+			// Avoid exposing internal exception details to end users (CWE-209).
+			// Log server-side and show a generic message to the client.
+			System.err.println("Unhandled exception on notfound.jsp: " + exception);
+			out.println("An unexpected error occurred.");
 		} else {
 			out.println("Page could not be found.");
 		}

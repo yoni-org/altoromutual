@@ -37,6 +37,60 @@ IBM AltoroJ
 		else
 			content = request.getParameter("content");
 		
+		// Enforce a strict allow-list for "content" regardless of the rendering mode.
+		// This breaks command-injection and file-inclusion/path-traversal flows by ensuring only known-safe static pages are loadable.
+		java.util.Set<String> allowedContent = new java.util.HashSet<String>();
+		allowedContent.add("default.htm");
+		allowedContent.add("personal.htm");
+		allowedContent.add("business.htm");
+		allowedContent.add("inside.htm");
+		allowedContent.add("privacy.htm");
+		allowedContent.add("security.htm");
+		allowedContent.add("personal_deposit.htm");
+		allowedContent.add("personal_checking.htm");
+		allowedContent.add("personal_loans.htm");
+		allowedContent.add("personal_cards.htm");
+		allowedContent.add("personal_investments.htm");
+		allowedContent.add("personal_other.htm");
+		allowedContent.add("business_deposit.htm");
+		allowedContent.add("business_lending.htm");
+		allowedContent.add("business_cards.htm");
+		allowedContent.add("business_insurance.htm");
+		allowedContent.add("business_retirement.htm");
+		allowedContent.add("business_other.htm");
+		allowedContent.add("inside_about.htm");
+		allowedContent.add("inside_community.htm");
+		allowedContent.add("inside_careers.htm");
+		allowedContent.add("inside_investor.htm");
+		allowedContent.add("inside_press.htm");
+		allowedContent.add("inside_executives.htm");
+		allowedContent.add("inside_contact.htm");
+		allowedContent.add("inside_jobs.htm");
+		allowedContent.add("inside_benefits.htm");
+		allowedContent.add("inside_internships.htm");
+		allowedContent.add("inside_volunteering.htm");
+		allowedContent.add("inside_trainee.htm");
+		// press release pages under static/pr/
+		allowedContent.add("pr/20061109.htm");
+		allowedContent.add("pr/20061005.htm");
+		allowedContent.add("pr/20060928.htm");
+		allowedContent.add("pr/20060921.htm");
+		allowedContent.add("pr/20060817.htm");
+		allowedContent.add("pr/20060720.htm");
+		allowedContent.add("pr/20060518.htm");
+		allowedContent.add("pr/20060413.htm");
+
+		String requested = content;
+		if (requested == null || requested.trim().isEmpty()) {
+			requested = "default.htm";
+		}
+		while (requested.startsWith("/")) {
+			requested = requested.substring(1);
+		}
+		if (!allowedContent.contains(requested)) {
+			requested = "default.htm";
+		}
+
 		if (ServletUtil.isAppPropertyTrue("advancedStaticPageProcessing")){
 			String path  = request.getSession().getServletContext().getRealPath("/static");
 
@@ -44,63 +98,63 @@ IBM AltoroJ
 
 	        <%  try { %>
 	                <%
+	                 // Secure: do NOT spawn a shell or execute OS commands with user-controlled input.
+	                 // Read the requested static file directly from disk, restricted to an allow-listed path under /static.
 	                 String text = "";
-	                 String command = "";
-					 String shell = "";
-					 String shellarg = "";
-					 
-	                 if(System.getProperty("os.name").toLowerCase().contains("windows"))
-	                 {
-	                	 shell = "cmd";
-	                	 shellarg = "/c";
-	                	 command = "type \"" + path + "\\" + content + "\"";
-	                 }
-	                 else
-	                 {
-	                	 shell = "bash";
-	                	 shellarg = "-c";
-	                	 command = "cat '" + path + "/" + content +"'";
+
+	                 java.io.File baseDir = new java.io.File(path);
+	                 java.io.File target = new java.io.File(baseDir, requested);
+	                 String baseCanonical = baseDir.getCanonicalPath();
+	                 String targetCanonical = target.getCanonicalPath();
+	                 if (!targetCanonical.startsWith(baseCanonical + java.io.File.separator)) {
+	                	 throw new IllegalArgumentException("Invalid content");
 	                 }
 
-	                 Process proc = Runtime.getRuntime().exec(new String[] {shell, shellarg, command});
-	                 InputStream is = null;
-	                 int exitVal = 0;
-	                 try
-	                 {
-	                         exitVal = proc.exitValue();
-	                 }
-	                 catch(Exception e){}
+	                 // Limit resource usage to avoid DoS (e.g., extremely large files / unbounded reads)
+	                 final int MAX_CHARS = 200_000; // ~200KB
+	                 int totalChars = 0;
+	                 StringBuilder sb = new StringBuilder();
 
-	                 if(exitVal != 0)
-	                 {
-	                         is = proc.getErrorStream();
+	                 java.io.BufferedReader br = new java.io.BufferedReader(
+	                 		 new java.io.InputStreamReader(new java.io.FileInputStream(target), "ISO-8859-1"));
+	                 try {
+	                	 String line;
+	                	 while ((line = br.readLine()) != null) {
+	                		 totalChars += line.length() + 1;
+	                		 if (totalChars > MAX_CHARS) {
+	                			 throw new IllegalArgumentException("Requested content too large");
+	                		 }
+	                		 sb.append(line).append('\n');
+	                	 }
+	                 } finally {
+	                	 try { br.close(); } catch (Exception ignore) {}
 	                 }
-	                 else
-	                 {
-	                         is = proc.getInputStream();
-	                 }
-
-					InputStreamReader isr = new InputStreamReader(is);
-					BufferedReader br = new BufferedReader(isr);
-					String line;
-					while ((line = br.readLine()) != null) {
-						text += line + "\n";
-					}
+	                 text = sb.toString();
 
 				%>
 				<%=text %>
 			<%  } catch (Exception e) { %>
-				<p>Failed due to <%= ServletUtil.sanitzieHtmlWithRegex(e.getLocalizedMessage()) %></p>
+				<%-- Avoid leaking internal error details to the client; log server-side instead. --%>
+				<%
+					String safeRequestedForLog = requested.replaceAll("[\\r\\n\\t]", "_");
+					application.log("Failed to load requested static content: " + safeRequestedForLog, e);
+				%>
+				<p>Failed to load the requested content.</p>
 	 		<% } %>
 		<% 
 		} else {
-			content = "static/"+content;
+			content = "static/" + requested;
 		%>
 		
 		<%  try { %>
 			<jsp:include page="<%= content %>"/>
 		<%  } catch (Exception e) { %>
-			<p>Failed due to <%= ServletUtil.sanitzieHtmlWithRegex(e.getLocalizedMessage()) %></p>
+			<%-- Avoid leaking internal error details to the client; log server-side instead. --%>
+			<%
+				String safeRequestedForLog = (requested == null) ? "null" : requested.replaceAll("[\\r\\n\\t]", "_");
+				application.log("Failed to include requested content for parameter 'content': " + safeRequestedForLog, e);
+			%>
+			<p>Failed to load the requested content.</p>
  		<% } 
 		}%>
     </td>

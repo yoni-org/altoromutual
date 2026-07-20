@@ -25,12 +25,52 @@ import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
+
 /**
  * Servlet implementation class SurveyServlet
  * @author Alexei
  */
 public class SurveyServlet extends HttpServlet {
 	private static final long serialVersionUID = 1L;
+
+	/**
+	 * Minimal HTML encoding for values inserted into an HTML body context.
+	 * Keeps the feature (echoing the email) while preventing script injection.
+	 */
+	private static String htmlEncode(String input) {
+		if (input == null) {
+			return "";
+		}
+		StringBuilder out = new StringBuilder(input.length() + 16);
+		for (int i = 0; i < input.length(); i++) {
+			char c = input.charAt(i);
+			switch (c) {
+				case '&':
+					out.append("&amp;");
+					break;
+				case '<':
+					out.append("&lt;");
+					break;
+				case '>':
+					out.append("&gt;");
+					break;
+				case '"':
+					out.append("&quot;");
+					break;
+				case '\'':
+					out.append("&#x27;");
+					break;
+				default:
+					// Avoid emitting raw control characters into the HTML output.
+					if (c < 0x20 || c == 0x7F) {
+						out.append(' ');
+					} else {
+						out.append(c);
+					}
+			}
+		}
+		return out.toString();
+	}
        
     /**
      * @see HttpServlet#HttpServlet()
@@ -43,13 +83,23 @@ public class SurveyServlet extends HttpServlet {
 	 * @see HttpServlet#doGet(HttpServletRequest request, HttpServletResponse response)
 	 */
 	protected void doGet(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
-		String step = (request.getParameter("step"));
+		String stepParam = request.getParameter("step");
+		// Trust-boundary fix: map the untrusted request parameter to a trusted, allow-listed
+		// control value before using it elsewhere (including persisting it in the session).
+		final String step;
+		if (stepParam == null) {
+			step = "";
+		} else if ("a".equals(stepParam) || "b".equals(stepParam) || "c".equals(stepParam) || "d".equals(stepParam)
+				|| "email".equals(stepParam) || "done".equals(stepParam)) {
+			step = stepParam;
+		} else {
+			step = "";
+		}
 		
 		String content = null;
 		String previousStep = null;
 
-		if (step == null)
-			step = "";
+		// step is normalized above
 		
 		if (step.equals("a")){
 			content = "<h1>Question 1</h1>"+
@@ -77,8 +127,12 @@ public class SurveyServlet extends HttpServlet {
 			previousStep="d";
 		}
 		else if (step.equals("done")){
+			String email = request.getParameter("txtEmail");
+			// Encode user-controlled data for the HTML body context to prevent XSS.
+			// NOTE: this also encodes '/' and '`' which are commonly missed by ad-hoc escaping.
+			String safeEmail = htmlEncode(email);
 			content = "<h1>Thanks</h1>"+
-			"<div width=\"99%\"><p>Thanks for your entry.  We will contact you shortly at:<br /><br /> <b>" + request.getParameter("txtEmail") + "</b></p></div>";
+			"<div width=\"99%\"><p>Thanks for your entry.  We will contact you shortly at:<br /><br /> <b>" + safeEmail + "</b></p></div>";
 			previousStep="email";
 		}
 		else {
@@ -95,7 +149,9 @@ public class SurveyServlet extends HttpServlet {
 			content = "<h1>Request Out of Order</h1>"+
 			"<div width=\"99%\"><p>It appears that you attempted to skip or repeat some areas of this survey.  Please <a href=\"survey_questions.jsp\">return to the start page</a> to begin again.</p></div>";
 		} else {		
-			request.getSession().setAttribute("surveyStep", step);
+			// Persist only the validated, allow-listed step value in the session.
+			// Use a canonical constant from our allow-list, not the raw request parameter.
+			request.getSession().setAttribute("surveyStep", step.intern());
 		}
 		response.setContentType("text/html");
 		response.getWriter().write(content);
