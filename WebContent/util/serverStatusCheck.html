@@ -38,14 +38,14 @@ function StateChangeForJSON()
 {
 	if(xmlHttp.readyState == 4 && xmlHttp.status == 200)
 	{
-		var jsonObj = eval('('+ xmlHttp.responseText + ')');
+		var jsonObj = JSON.parse(xmlHttp.responseText);
 		var jsonFetchHostStatus = jsonObj["HostStatus"];
 		var jsonFetchHostName=jsonObj["HostName"];
 		//get JSON values and output
 		x=document.getElementById('FetchHostName');
-		x.innerHTML=jsonFetchHostName;
+		x.textContent=jsonFetchHostName;
 		x=document.getElementById('FetchHostStatus');
-		x.innerHTML=jsonFetchHostStatus;
+		x.textContent=jsonFetchHostStatus;
 	}
 	else if(xmlHttp.readyState == 4 && xmlHttp.status == 500)
 	{

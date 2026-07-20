@@ -96,8 +96,8 @@ public class LoginServlet extends HttpServlet {
 			response.sendRedirect(request.getContextPath()+"/bank/main.jsp");
 			}
 		catch (Exception ex){
-			ex.printStackTrace();
-			response.sendError(500);
+			Log4AltoroJ.getInstance().logError("Error establishing session for user '" + username + "'");
+			response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
 		}
 			
 		

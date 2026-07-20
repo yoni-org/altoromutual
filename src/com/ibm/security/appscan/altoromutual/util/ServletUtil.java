@@ -339,15 +339,34 @@ public class ServletUtil {
 
 	public static Cookie establishSession(String username, HttpSession session){
 		try{
+			// Only rely on server-side validated user lookups to cross the trust boundary
 			User user = DBUtil.getUserInfo(username);
+			if (user == null) {
+				Log4AltoroJ.getInstance().logError("Failed to establish session: no user found for username '" + username + "'.");
+				return null;
+			}
 			Account[] accounts = user.getAccounts();
+			if (accounts == null) {
+				Log4AltoroJ.getInstance().logError("Failed to establish session: no accounts found for username '" + username + "'.");
+				return null;
+			}
 		    String accountStringList = Account.toBase64List(accounts);
 		    Cookie accountCookie = new Cookie(ServletUtil.ALTORO_COOKIE, accountStringList);
+		    // Ensure the session cookie is protected from client-side access
+		    accountCookie.setHttpOnly(true);
+		    // Ensure the cookie is only sent over secure channels when possible
+		    try {
+		    	accountCookie.setSecure(true);
+		    } catch (NoSuchMethodError e) {
+		    	// Ignore if running on a servlet API version that does not support setSecure
+		    }
+			// Store only trusted, server-derived user information in the session and avoid reusing any existing untrusted value
+			session.removeAttribute(ServletUtil.SESSION_ATTR_USER);
 			session.setAttribute(ServletUtil.SESSION_ATTR_USER, user);
 		    return accountCookie;
 		}
 		catch(SQLException e){
-			e.printStackTrace();
+			Log4AltoroJ.getInstance().logError("Failed to establish session for user '" + username + "' due to a database error: " + e.getMessage());
 			return null;
 		}
 	}
@@ -360,7 +379,8 @@ public class ServletUtil {
 			if (user == null)
 				return false;
 		} catch (Exception e) {
-			e.printStackTrace();
+			// Log the error without exposing stack trace details to the client
+			Log4AltoroJ.getInstance().logError("Error while checking login status: " + e.getMessage());
 			return false;
 		}
 		
